@@ -54,6 +54,10 @@ namespace SmtpRelay
         public bool EnableLogging { get; set; } = true;
         public int RetentionDays { get; set; } = 14;
 
+        // Config GUI only. The service never reads this and never contacts
+        // GitHub: the update check runs in the GUI, while its window is open.
+        public bool CheckForUpdatesAutomatically { get; set; } = true;
+
         // Inbound listening port (default 25)
         public int ListenPort { get; set; } = 25;
 

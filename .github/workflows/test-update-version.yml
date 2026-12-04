@@ -1,0 +1,30 @@
+name: Test update version comparison
+
+on:
+  push:
+    paths:
+      - 'src/SmtpRelay.GUI/UpdateVersion.cs'
+      - 'tests/UpdateVersionTests/**'
+      - '.github/workflows/test-update-version.yml'
+  pull_request:
+    paths:
+      - 'src/SmtpRelay.GUI/UpdateVersion.cs'
+      - 'tests/UpdateVersionTests/**'
+      - '.github/workflows/test-update-version.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Version comparison cases
+        run: dotnet run --project tests/UpdateVersionTests/UpdateVersionTests.csproj -c Release
