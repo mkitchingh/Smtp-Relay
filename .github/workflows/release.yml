@@ -18,15 +18,14 @@ jobs:
       with:
         name: SmtpRelaySetup
 
-    - name: Create GitHub Release
-      uses: softprops/action-gh-release@v2
-      with:
-        body: |
-          Automated release for ${{ github.ref_name }}
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Upload Asset
+    # Attaches the installer to the release for this tag, creating the release
+    # if it does not exist yet.
+    #
+    # Deliberately passes no `body`. This runs after the release is published,
+    # and a previous step here set body to "Automated release for <tag>", which
+    # overwrote the hand-written release notes every time. Omitting it leaves
+    # an existing body untouched.
+    - name: Attach installer to the release
       uses: softprops/action-gh-release@v2
       with:
         files: SmtpRelaySetup.exe
