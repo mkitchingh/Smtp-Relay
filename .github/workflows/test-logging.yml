@@ -58,6 +58,10 @@ jobs:
           }
           Write-Host "Correct: the test fails against the pre-fix logger (exit $exit)." -ForegroundColor Green
 
+          # dotnet run exited non-zero on purpose above. Clear it, or the step
+          # inherits that code and reports failure despite having succeeded.
+          exit 0
+
       - name: Confirm working tree restored
         shell: pwsh
         run: |
