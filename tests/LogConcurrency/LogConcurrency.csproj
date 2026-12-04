@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>LogConcurrency</AssemblyName>
+    <RootNamespace>LogConcurrency</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Compile the shipping logger directly, so this test exercises the real
+         class rather than a copy that can drift away from it. It is internal,
+         which is fine: compiled into this assembly it is reachable here. -->
+    <Compile Include="../../src/SmtpRelay/RedactingSmtpProtocolLogger.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MailKit" Version="4.2.0" />
+  </ItemGroup>
+
+</Project>

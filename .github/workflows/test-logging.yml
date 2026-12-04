@@ -1,0 +1,69 @@
+name: Test protocol log concurrency
+
+on:
+  push:
+    paths:
+      - 'src/SmtpRelay/RedactingSmtpProtocolLogger.cs'
+      - 'tests/LogConcurrency/**'
+      - '.github/workflows/test-logging.yml'
+  pull_request:
+    paths:
+      - 'src/SmtpRelay/RedactingSmtpProtocolLogger.cs'
+      - 'tests/LogConcurrency/**'
+      - '.github/workflows/test-logging.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # need history for the regression check below
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # The real check: current code must survive concurrent sessions with no
+      # torn lines, no lost lines, and redaction intact.
+      - name: Current implementation must pass
+        shell: pwsh
+        run: dotnet run --project tests/LogConcurrency/LogConcurrency.csproj -c Release
+
+      # A test that passes against the broken code would be worthless, so prove
+      # it actually detects the defect. 9c2905b is the last commit before the
+      # fix; its version of the logger opened a separate append handle per
+      # session. Swap that file in, confirm the test FAILS, then restore it.
+      - name: Test must fail against the pre-fix implementation
+        shell: pwsh
+        run: |
+          $src = "src/SmtpRelay/RedactingSmtpProtocolLogger.cs"
+          Copy-Item $src "$env:RUNNER_TEMP/fixed.cs" -Force
+
+          git show 9c2905b:src/SmtpRelay/RedactingSmtpProtocolLogger.cs |
+            Set-Content $src -Encoding utf8
+
+          Write-Host "Running the same test against the pre-fix logger..."
+          dotnet run --project tests/LogConcurrency/LogConcurrency.csproj -c Release
+          $exit = $LASTEXITCODE
+
+          Copy-Item "$env:RUNNER_TEMP/fixed.cs" $src -Force
+
+          if ($exit -eq 0) {
+            throw "The test PASSED against the known-broken logger, so it does not actually detect the bug."
+          }
+          Write-Host "Correct: the test fails against the pre-fix logger (exit $exit)." -ForegroundColor Green
+
+          # dotnet run exited non-zero on purpose above. Clear it, or the step
+          # inherits that code and reports failure despite having succeeded.
+          exit 0
+
+      - name: Confirm working tree restored
+        shell: pwsh
+        run: |
+          git diff --exit-code -- src/SmtpRelay/RedactingSmtpProtocolLogger.cs
+          Write-Host "Logger file restored cleanly."
