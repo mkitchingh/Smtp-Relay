@@ -14,7 +14,7 @@ If **Check for updates automatically** is ticked in the Config GUI, the GUI asks
 
 Current release: [https://github.com/mkitchingh/Smtp-Relay/releases/latest/download/SmtpRelaySetup.exe](https://github.com/mkitchingh/Smtp-Relay/releases/latest/download/SmtpRelaySetup.exe)
 
-**You may see Windows Defender or Unknown Publisher messages when you install. I'd prefer not to pay the code signing certificate cost, but I will if it causes a problem for people.  
+**You may see Windows Defender or Unknown Publisher messages when you install. I'd prefer not to pay the code signing certificate cost, but I will if it causes a problem for people.**
 
 <img width="907" height="791" alt="SMTP Relay Configuration GUI, version 1.5.7" src="docs/smtp-relay-config.png" />
 
@@ -42,3 +42,17 @@ assets\SmtpRelaySetup.exe /SILENT /config="assets\config.json"
 ```
 
 If the file cannot be found, Setup stops instead of installing with no configuration. Under `/SILENT` it reports through the exit code and the `/LOG=` file rather than showing a dialog, so an unattended deployment never blocks on a prompt.
+
+### Turning the update check off across a fleet
+
+The update check is a setting in `config.json`, so a deployment template can ship it switched off and users will not see update prompts:
+
+```json
+{
+  "SmartHost": "smtp.example.com",
+  "SmartHostPort": 587,
+  "CheckForUpdatesAutomatically": false
+}
+```
+
+A config file that does not contain the setting at all leaves it enabled, so existing deployment templates keep working unchanged.
