@@ -18,8 +18,33 @@ namespace SmtpRelay
             }
         }
 
-        private readonly object _lock = new();
-        private StreamWriter? _writer;
+        // One writer for the whole process, shared by every session.
+        //
+        // Each instance used to open its own FileStream on the same dated file
+        // and guard it with a per-instance lock, which serialised nothing between
+        // concurrent sessions. FileMode.Append fixes the write position when the
+        // handle is opened, so two sessions relaying at once wrote over each
+        // other: lines came out torn and some were lost entirely (issue #37).
+        //
+        // The per-session state below (the DATA tracking and chunk buffers) stays
+        // per-instance on purpose. It is what decides whether a line is written
+        // verbatim or replaced with [REDACTED BODY], so sharing it across
+        // sessions would leak message bodies into the log.
+        // Writes are serialised process-wide and the file is opened, appended to
+        // and closed for each line. Holding one handle open for the life of the
+        // service would be fewer syscalls, but it would also mean the retention
+        // purge could no longer delete the file it is holding, and it would add
+        // a midnight-rollover path that does not otherwise need to exist. The
+        // handle lifetime here stays close to what it was before.
+        private static readonly object FileLock = new();
+
+        // Honours append:false exactly once per path, so a caller that asks for
+        // a fresh file still gets one without every line truncating it.
+        private static readonly HashSet<string> Truncated =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        private readonly string _filePath;
+        private readonly bool _append;
         private bool _disposed;
 
         private readonly StringBuilder _clientBuf = new();
@@ -34,17 +59,12 @@ namespace SmtpRelay
 
         public RedactingSmtpProtocolLogger(string filePath, bool append = true)
         {
-            var dir = Path.GetDirectoryName(filePath);
-            if (!string.IsNullOrEmpty(dir))
-                Directory.CreateDirectory(dir);
-
-            var stream = new FileStream(
-                filePath,
-                append ? FileMode.Append : FileMode.Create,
-                FileAccess.Write,
-                FileShare.ReadWrite);
-
-            _writer = new StreamWriter(stream, Encoding.UTF8) { AutoFlush = true };
+            // The file is opened lazily on the first write. Opening it here meant
+            // a logging problem (locked file, full disk, permissions) threw out of
+            // the constructor, inside the relay's try block, and the message was
+            // rejected. Logging must never decide whether mail gets delivered.
+            _filePath = filePath;
+            _append = append;
         }
 
         public void LogConnect(Uri uri)
@@ -168,25 +188,47 @@ namespace SmtpRelay
 
         private void WriteLine(string msg)
         {
-            lock (_lock)
+            if (_disposed) return;
+            WriteShared(_filePath, _append, $"[{DateTime.Now:HH:mm:ss}] {msg}");
+        }
+
+        // Serialises every write in the process. One lock, one line at a time,
+        // so no two sessions can ever be mid-write on the same file.
+        private static void WriteShared(string path, bool append, string line)
+        {
+            lock (FileLock)
             {
-                if (_disposed || _writer == null) return;
-                _writer.WriteLine($"[{DateTime.Now:HH:mm:ss}] {msg}");
+                try
+                {
+                    var dir = Path.GetDirectoryName(path);
+                    if (!string.IsNullOrEmpty(dir))
+                        Directory.CreateDirectory(dir);
+
+                    var mode = (!append && Truncated.Add(path))
+                        ? FileMode.Create
+                        : FileMode.Append;
+
+                    using var stream = new FileStream(
+                        path, mode, FileAccess.Write,
+                        FileShare.ReadWrite | FileShare.Delete);
+
+                    using var writer = new StreamWriter(stream, Encoding.UTF8);
+                    writer.WriteLine(line);
+                }
+                catch
+                {
+                    // A logging failure must never reach the relay and decide
+                    // whether mail gets delivered. Drop the line and carry on;
+                    // the next one retries from scratch.
+                }
             }
         }
 
+        // Nothing to release: each line opens and closes its own handle, so one
+        // session finishing never disturbs another that is still writing.
         public void Dispose()
         {
-            lock (_lock)
-            {
-                if (_disposed) return;
-                _disposed = true;
-
-                try { _writer?.Flush(); } catch { }
-                try { _writer?.Dispose(); } catch { }
-
-                _writer = null;
-            }
+            _disposed = true;
         }
     }
 }
