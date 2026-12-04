@@ -3,7 +3,10 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.ServiceProcess;
+using System.Text.Json;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
@@ -14,6 +17,22 @@ namespace SmtpRelay.GUI
         private const string ServiceName = "SMTPRelayService";
         private readonly Timer _statusTimer = new() { Interval = 5000 };
         private readonly Label _verLabel = new();
+
+        /* ───────── update check (GUI only; built at runtime, no Designer edits) ───────── */
+        private const string ReleasesApiUrl =
+            "https://api.github.com/repos/mkitchingh/Smtp-Relay/releases/latest";
+        private const string ReleasesPageUrl =
+            "https://github.com/mkitchingh/Smtp-Relay/releases/latest";
+
+        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+
+        private readonly CheckBox  _chkAutoUpdate   = new();
+        private readonly Button    _btnCheckUpdate  = new();
+        private readonly LinkLabel _lnkUpdateStatus = new();
+        // Re-checks once a day for a window that is left open; the check on
+        // launch is what covers normal use.
+        private readonly Timer _updateTimer = new() { Interval = 24 * 60 * 60 * 1000 };
+        private string? _latestReleaseUrl;
 
         private Config _cfg = null!;
 
@@ -66,6 +85,14 @@ namespace SmtpRelay.GUI
 
             _statusTimer.Tick += (_, _) => UpdateServiceStatus();
             _statusTimer.Start();
+
+            // Check on launch, then once a day if the window is left open.
+            // Fire-and-forget: the form must not wait on the network to show.
+            if (_cfg.CheckForUpdatesAutomatically)
+            {
+                _updateTimer.Start();
+                Shown += async (_, _) => await CheckForUpdateAsync(manual: false);
+            }
         }
 
         /* ───────── footer ───────── */
@@ -88,7 +115,143 @@ namespace SmtpRelay.GUI
 
             _verLabel.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
             linkRepo.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+
+            BuildUpdateControls(left, linkRepo.Bottom + 8);
         }
+
+        /* ───────── update check UI ─────────
+           Added at runtime next to the version label, following the same
+           approach as the Outbound Security controls above. MainForm.Designer.cs
+           is deliberately not touched: regenerating that file is how controls
+           get silently dropped out of Controls.AddRange. */
+        private void BuildUpdateControls(int left, int top)
+        {
+            _chkAutoUpdate.AutoSize = true;
+            _chkAutoUpdate.Text = "Check for updates automatically";
+            _chkAutoUpdate.Location = new Point(left, top);
+            _chkAutoUpdate.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            _chkAutoUpdate.CheckedChanged += ChkAutoUpdate_CheckedChanged;
+            Controls.Add(_chkAutoUpdate);
+
+            _btnCheckUpdate.AutoSize = false;
+            _btnCheckUpdate.Size = new Size(190, 32);
+            _btnCheckUpdate.Text = "Check for Update Now";
+            _btnCheckUpdate.Location = new Point(left, _chkAutoUpdate.Bottom + 8);
+            _btnCheckUpdate.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            _btnCheckUpdate.Click += async (_, _) => await CheckForUpdateAsync(manual: true);
+            Controls.Add(_btnCheckUpdate);
+
+            _lnkUpdateStatus.AutoSize = true;
+            _lnkUpdateStatus.Visible = false;
+            _lnkUpdateStatus.Location = new Point(left, _btnCheckUpdate.Bottom + 8);
+            _lnkUpdateStatus.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            _lnkUpdateStatus.LinkClicked += (_, _) =>
+            {
+                var url = _latestReleaseUrl ?? ReleasesPageUrl;
+                try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+                catch { /* nothing useful to do if no browser is registered */ }
+            };
+            Controls.Add(_lnkUpdateStatus);
+
+            _updateTimer.Tick += async (_, _) =>
+            {
+                if (_chkAutoUpdate.Checked)
+                    await CheckForUpdateAsync(manual: false);
+            };
+        }
+
+        private void ChkAutoUpdate_CheckedChanged(object? sender, EventArgs e)
+        {
+            if (_loading) return;
+
+            // Persisted on the spot rather than waiting for Save, because Save
+            // restarts the service and this setting is of no interest to it.
+            _cfg.CheckForUpdatesAutomatically = _chkAutoUpdate.Checked;
+            try { _cfg.Save(); } catch { /* a preference is not worth an error dialog */ }
+
+            if (_chkAutoUpdate.Checked)
+                _updateTimer.Start();
+            else
+            {
+                _updateTimer.Stop();
+                _lnkUpdateStatus.Visible = false;
+            }
+        }
+
+        /* ───────── update check ─────────
+           Uses the releases/latest endpoint, which excludes drafts and
+           pre-releases, so tagging a beta does not notify everyone. Never
+           downloads or installs anything: it reports, and the user decides. */
+        private async Task CheckForUpdateAsync(bool manual)
+        {
+            if (manual)
+            {
+                _btnCheckUpdate.Enabled = false;
+                _btnCheckUpdate.Text = "Checking...";
+                _lnkUpdateStatus.Visible = false;
+            }
+
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, ReleasesApiUrl);
+                req.Headers.UserAgent.ParseAdd("SmtpRelay-UpdateCheck");
+                req.Headers.Accept.ParseAdd("application/vnd.github+json");
+
+                using var resp = await Http.SendAsync(req);
+                resp.EnsureSuccessStatusCode();
+
+                using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                var root = doc.RootElement;
+
+                var tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() : null;
+                _latestReleaseUrl = root.TryGetProperty("html_url", out var u)
+                    ? u.GetString() : ReleasesPageUrl;
+
+                if (!UpdateVersion.TryParse(tag, out var latest) ||
+                    !UpdateVersion.TryParse(Program.AppVersion, out var current))
+                    throw new FormatException($"Could not read a version from release tag '{tag}'.");
+
+                if (latest > current)
+                {
+                    _lnkUpdateStatus.Text = $"Update available: {latest.ToString(3)}";
+                    _lnkUpdateStatus.Visible = true;
+
+                    if (manual)
+                        MessageBox.Show(
+                            $"Version {latest.ToString(3)} is available.\n\n" +
+                            $"You are running {current.ToString(3)}.",
+                            "SMTP Relay", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                else
+                {
+                    _lnkUpdateStatus.Visible = false;
+
+                    // Only say so when the user asked. The automatic check stays
+                    // silent when there is nothing to report.
+                    if (manual)
+                        MessageBox.Show(
+                            $"You are running the latest version ({current.ToString(3)}).",
+                            "SMTP Relay", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                // No network, rate limited, GitHub down: never interrupt someone
+                // who did not ask. Only a manual check reports a failure.
+                if (manual)
+                    MessageBox.Show($"Could not check for updates.\n\n{ex.Message}",
+                        "SMTP Relay", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally
+            {
+                if (manual)
+                {
+                    _btnCheckUpdate.Enabled = true;
+                    _btnCheckUpdate.Text = "Check for Update Now";
+                }
+            }
+        }
+
 
         /* ───────── Outbound Security UI (FlowLayoutPanel; prevents clipping/truncation) ───────── */
         private void BuildOutboundSecurityUi()
@@ -257,6 +420,8 @@ namespace SmtpRelay.GUI
             chkEnableLogging.Checked = _cfg.EnableLogging;
             numRetentionDays.Value = _cfg.RetentionDays;
 
+            _chkAutoUpdate.Checked = _cfg.CheckForUpdatesAutomatically;
+
             _credentialsDirty = false;
 
             ToggleAuthFields(security);
@@ -317,6 +482,7 @@ namespace SmtpRelay.GUI
 
             _cfg.EnableLogging = chkEnableLogging.Checked;
             _cfg.RetentionDays = (int)numRetentionDays.Value;
+            _cfg.CheckForUpdatesAutomatically = _chkAutoUpdate.Checked;
 
             _cfg.Save();
             _credentialsDirty = false;
@@ -427,6 +593,8 @@ namespace SmtpRelay.GUI
         {
             _statusTimer.Stop();
             _statusTimer.Dispose();
+            _updateTimer.Stop();
+            _updateTimer.Dispose();
             base.OnFormClosed(e);
         }
     }

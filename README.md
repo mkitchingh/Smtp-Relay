@@ -8,7 +8,9 @@ It is actively being developed and I will always try to keep it up to to date wi
 Config GUI shown below. All options are pretty basic and self explanatory. Service will continue to run when the GUI is closed.
 GUI will launch after install. It may take a few seconds while Windows scans it for the first time. Start menu shortcut is named SMTP Relay Config.
 
-This app does not phone home. No telemetry, no update checks, no external connections of any kind beyond relaying your mail.
+This app does not phone home. No telemetry, and no external connections of any kind beyond relaying your mail, with one optional exception.
+
+If **Check for updates automatically** is ticked in the Config GUI, the GUI asks GitHub's public releases API whether a newer version exists. It is a single anonymous request to `api.github.com`, it sends nothing about you or your configuration, and it only happens while the Config window is open. The service itself never contacts anything but your mail host. Nothing is ever downloaded or installed for you: if an update exists you are told, and you decide. Untick the box to switch it off entirely, or use **Check for Update Now** to check only when you ask.
 
 Current release: [https://github.com/mkitchingh/Smtp-Relay/releases/latest/download/SmtpRelaySetup.exe](https://github.com/mkitchingh/Smtp-Relay/releases/latest/download/SmtpRelaySetup.exe)
 
