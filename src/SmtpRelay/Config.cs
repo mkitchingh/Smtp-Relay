@@ -55,7 +55,7 @@ namespace SmtpRelay
         // but accepts at least one, deliver to the accepted recipients and send a
         // delivery status notification to the originator naming the rejected ones.
         //
-        // Defaults to FALSE, which keeps the all-or-nothing behaviour this relay
+        // Defaults to FALSE, which keeps the all-or-nothing behavior this relay
         // has always had: any rejected recipient fails the whole message and the
         // sending application is told so on its own SMTP session. That is the
         // safer default because it never takes responsibility for mail it cannot

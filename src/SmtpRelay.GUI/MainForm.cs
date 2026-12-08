@@ -414,7 +414,7 @@ namespace SmtpRelay.GUI
         }
 
         // The notification address is meaningless while partial delivery is off,
-        // so it greys out rather than sitting there looking configurable.
+        // so it grays out rather than sitting there looking configurable.
         private void UpdatePartialDeliveryEnabled()
         {
             var on = _chkAllowPartialDelivery.Checked;
