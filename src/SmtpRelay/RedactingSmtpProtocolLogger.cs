@@ -2,12 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 using MailKit;
 
 namespace SmtpRelay
 {
     internal sealed class RedactingSmtpProtocolLogger : IProtocolLogger, IDisposable
     {
+        // MailKit offers to find secrets in the byte stream for us. We do not
+        // use it: redaction happens in HandleLine, where the AUTH exchange is
+        // already being tracked line by line. This stub exists only to satisfy
+        // the interface, so it must never be the thing credentials rely on.
         private sealed class DummyDetector : IAuthenticationSecretDetector
         {
             public bool IsSecret(string text) => false;
@@ -54,6 +59,20 @@ namespace SmtpRelay
         private bool _inData;
         private bool _pastBlankLine;
         private bool _wroteBodyRedaction;
+
+        // Every connection gets its own logger, so an id assigned here tags
+        // one conversation. Without it concurrent sessions braid together in
+        // the file with nothing to tell them apart, which is what made the
+        // 40-session run unreadable even though no line was torn. Postfix
+        // solves the same problem with queue ids.
+        private static int _nextSessionId;
+        private readonly int _sessionId = Interlocked.Increment(ref _nextSessionId);
+
+        // True from the AUTH command until the server answers with anything
+        // other than a 334 continuation. Per session, like the DATA state:
+        // sharing it across sessions would let one connection's AUTH leak
+        // into another's log line.
+        private bool _inAuth;
 
         public IAuthenticationSecretDetector AuthenticationSecretDetector { get; set; } = new DummyDetector();
 
@@ -118,6 +137,34 @@ namespace SmtpRelay
 
             if (isClient)
             {
+                // AUTH carries the credential in the clear. "AUTH PLAIN <b64>"
+                // puts user and password in the argument, and "AUTH LOGIN"
+                // sends them on the continuation lines that follow. Both are
+                // trivially decodable, so neither ever reaches the file.
+                if (!_inData && line.StartsWith("AUTH", StringComparison.OrdinalIgnoreCase))
+                {
+                    var space = line.IndexOf(' ');
+                    var mechanism = space < 0
+                        ? string.Empty
+                        : line.Substring(space + 1).Split(' ')[0];
+
+                    WriteLine(mechanism.Length == 0
+                        ? "C: AUTH [REDACTED]"
+                        : "C: AUTH " + mechanism + " [REDACTED]");
+
+                    _inAuth = true;
+                    return;
+                }
+
+                // Continuation lines of an AUTH exchange are bare base64 with
+                // no marker of their own, so the only way to know they are
+                // secret is that the exchange has not finished yet.
+                if (!_inData && _inAuth)
+                {
+                    WriteLine("C: [REDACTED]");
+                    return;
+                }
+
                 if (!_inData && line.Equals("DATA", StringComparison.OrdinalIgnoreCase))
                 {
                     _sawData = true;
@@ -165,6 +212,12 @@ namespace SmtpRelay
             // server
             WriteLine("S: " + line);
 
+            // A 334 is the server asking for the next part of the credential,
+            // so the exchange is still live. Any other reply ends it, whether
+            // the authentication succeeded (235) or failed (535).
+            if (_inAuth && !line.StartsWith("334", StringComparison.Ordinal))
+                _inAuth = false;
+
             // enter DATA mode after server 354
             if (_sawData && !_inData && line.StartsWith("354", StringComparison.Ordinal))
                 EnterData();
@@ -189,7 +242,7 @@ namespace SmtpRelay
         private void WriteLine(string msg)
         {
             if (_disposed) return;
-            WriteShared(_filePath, _append, $"[{DateTime.Now:HH:mm:ss}] {msg}");
+            WriteShared(_filePath, _append, $"[{DateTime.Now:HH:mm:ss} #{_sessionId:D4}] {msg}");
         }
 
         // Serialises every write in the process. One lock, one line at a time,

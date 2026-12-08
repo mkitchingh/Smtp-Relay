@@ -56,3 +56,57 @@ The update check is a setting in `config.json`, so a deployment template can shi
 ```
 
 A config file that does not contain the setting at all leaves it enabled, so existing deployment templates keep working unchanged.
+
+### Partial delivery (rejected recipients)
+
+**Off by default.** If the upstream server rejects any `RCPT TO` recipient, the whole message is rejected and the sending application is told it failed on its own SMTP session: `451` for an upstream `4xx`, `554` for a `5xx`. Nobody receives the message, but the sender always finds out. This is how the relay has always behaved and it does not change when you upgrade.
+
+Turning partial delivery on changes that trade-off. The message is delivered to the recipients the upstream server accepted, and a delivery status notification naming the rejected recipients is sent back to the address the message came from.
+
+Enable it by ticking **Allow partial delivery (skip rejected recipients)** in the Config GUI, or in `config.json`:
+
+```json
+{
+  "SmartHost": "smtp.example.com",
+  "SmartHostPort": 25,
+  "AllowPartialDelivery": true,
+  "FailureNotificationAddress": "postmaster@example.com"
+}
+```
+
+A config file without the key leaves it off, so existing installations and deployment templates are unaffected.
+
+**Read this before enabling it.** Once the relay delivers part of a message it has taken responsibility for the whole thing, and some of what the sender used to learn in-band now arrives by other means, or not at all:
+
+- The sending application receives a success response. It is **not** told that some recipients failed. That information goes to the message's envelope sender instead.
+- This relay does not queue mail. The notification is attempted once. If it cannot be delivered it is written to the log and discarded, which is what any MTA does with an undeliverable bounce.
+- Devices such as copiers and scanners often send from addresses that cannot receive mail. Set **Failure notifications to** so those failures still reach somebody. It receives its own copy of every notification, sent as a separate message so a dead sender address cannot stop it arriving. Leave it blank to notify only the sender, in which case the log is the only record.
+- A message that arrives with a null reverse-path (`MAIL FROM:<>`) never gets a notification sent back to the sender, per RFC 1123 5.3.3. That is what stops two relays bouncing at each other indefinitely. The failure notification address, if set, is still told.
+
+If **all** recipients are rejected, the message fails exactly as it does with partial delivery off, and no notification is generated because nothing was delivered.
+
+### Logging
+
+Protocol logging writes the full SMTP conversation to
+`C:\Program Files\SMTP Relay\logs\smtp-YYYYMMDD.log`, and the service's own
+events to `app-YYYYMMDD.log`. Both are pruned on startup and daily at 02:00
+according to **Days Kept**.
+
+Credentials are never written. The `AUTH` argument and any continuation lines
+are replaced with `[REDACTED]`, leaving the mechanism visible because it is
+useful for diagnosis and is not a secret:
+
+```
+[16:12:04 #0007] C: AUTH PLAIN [REDACTED]
+[16:12:04 #0007] S: 235 2.7.0 Accepted
+```
+
+Message subjects and bodies are redacted too, so a protocol log can be
+attached to a bug report without leaking mail contents.
+
+Each line carries the session it belongs to, so one conversation can be pulled
+out of a busy log even when many are running at once:
+
+```powershell
+Select-String -Path "C:\Program Files\SMTP Relay\logs\smtp-20261208.log" -Pattern '#0007'
+```

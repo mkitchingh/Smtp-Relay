@@ -43,6 +43,15 @@ namespace SmtpRelay.GUI
         private RadioButton _rbSecStartTls = null!;
         private RadioButton _rbSecSmtps = null!;
 
+        // Runtime Partial Delivery UI (no Designer edits)
+        private readonly Label _lblPartialDelivery = new();
+        private readonly GroupBox _grpPartialDelivery = new();
+        private readonly CheckBox _chkAllowPartialDelivery = new();
+        private readonly Button _btnPartialDeliveryInfo = new();
+        private readonly Label _lblFailureAddress = new();
+        private readonly TextBox _txtFailureAddress = new();
+        private readonly ToolTip _toolTip = new();
+
         private bool _loading;
         private bool _credentialsDirty;
 
@@ -55,6 +64,7 @@ namespace SmtpRelay.GUI
             InitializeComponent();
 
             BuildOutboundSecurityUi();
+            BuildPartialDeliveryUi();
             WireCredentialDirtyTracking();
             BuildFooter();
 
@@ -314,6 +324,138 @@ namespace SmtpRelay.GUI
             Controls.Add(_flpOutboundSecurity);
         }
 
+        /* ───────── Partial Delivery row (runtime, no Designer edits) ─────────
+           Laid out as one more row in the existing two-column grid: the caption
+           sits in the label column at x 30 alongside Listening Port, Relay
+           Restrictions and Logging, and the controls sit in the field column at
+           x 180 with the same 650px width as the IP list and the password box.
+           The group box is kept for the border around the two related controls,
+           but its caption is empty: the row is already named on the left, and a
+           captioned box would read as a section rather than a row. */
+        private void BuildPartialDeliveryUi()
+        {
+            _lblPartialDelivery.AutoSize = true;
+            _lblPartialDelivery.Text = "Partial Delivery:";
+            _lblPartialDelivery.Location = new Point(30, 474);
+            Controls.Add(_lblPartialDelivery);
+
+            _grpPartialDelivery.Text = string.Empty;
+            _grpPartialDelivery.Location = new Point(180, 460);
+            _grpPartialDelivery.Size = new Size(650, 85);
+            _grpPartialDelivery.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+
+            _chkAllowPartialDelivery.AutoSize = true;
+            _chkAllowPartialDelivery.Text = "Allow partial delivery (skip rejected recipients)";
+            _chkAllowPartialDelivery.UseVisualStyleBackColor = true;
+            _chkAllowPartialDelivery.Margin = new Padding(0, 4, 10, 0);
+            _chkAllowPartialDelivery.CheckedChanged += (_, _) => UpdatePartialDeliveryEnabled();
+
+            _toolTip.SetToolTip(
+                _chkAllowPartialDelivery,
+                "Off (default): if the upstream server rejects any recipient, the whole message is " +
+                "rejected and the sending application is told it failed.\r\n\r\n" +
+                "On: the message is delivered to the accepted recipients and a failure notification " +
+                "naming the rejected ones is sent to the sender.\r\n\r\n" +
+                "Click the ? before turning this on.");
+
+            _btnPartialDeliveryInfo.Text = "?";
+            _btnPartialDeliveryInfo.AutoSize = false;
+            _btnPartialDeliveryInfo.Size = new Size(26, 26);
+            _btnPartialDeliveryInfo.Margin = new Padding(0);
+            _btnPartialDeliveryInfo.UseVisualStyleBackColor = true;
+            _btnPartialDeliveryInfo.Click += (_, _) => ShowPartialDeliveryInfo();
+            _toolTip.SetToolTip(_btnPartialDeliveryInfo, "What partial delivery does");
+
+            // The checkbox and its ? sit in a flow panel rather than at hand
+            // computed points. Reading _chkAllowPartialDelivery.Right to place
+            // the button does not work: the checkbox is AutoSize and has not
+            // measured itself yet at this point, so the button landed outside
+            // the group box and was clipped to a sliver by its top border.
+            // This is the same arrangement as the Outbound Security row above,
+            // which lets the panel do the measuring.
+            var partialRow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                // Without this the panel keeps FlowLayoutPanel's default
+                // 200x100, because GrowOnly never shrinks below the starting
+                // size. It then covers the rest of the group box and hides the
+                // address row behind it.
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = false,
+                FlowDirection = FlowDirection.LeftToRight,
+                Location = new Point(12, 10),
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+
+            partialRow.Controls.Add(_chkAllowPartialDelivery);
+            partialRow.Controls.Add(_btnPartialDeliveryInfo);
+            _grpPartialDelivery.Controls.Add(partialRow);
+
+            _lblFailureAddress.AutoSize = true;
+            _lblFailureAddress.Text = "Failure notifications to:";
+            _lblFailureAddress.Location = new Point(12, 52);
+            _grpPartialDelivery.Controls.Add(_lblFailureAddress);
+
+            _txtFailureAddress.Location = new Point(166, 48);
+            _txtFailureAddress.Width = 470;
+            _txtFailureAddress.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            _toolTip.SetToolTip(
+                _txtFailureAddress,
+                "Optional. A copy of every failure notification is also sent here.\r\n" +
+                "Useful because devices such as copiers often send from addresses that " +
+                "cannot receive mail, so the sender's own copy goes nowhere.\r\n" +
+                "Leave blank to notify only the sender.");
+            _grpPartialDelivery.Controls.Add(_txtFailureAddress);
+
+            Controls.Add(_grpPartialDelivery);
+
+            UpdatePartialDeliveryEnabled();
+        }
+
+        // The notification address is meaningless while partial delivery is off,
+        // so it greys out rather than sitting there looking configurable.
+        private void UpdatePartialDeliveryEnabled()
+        {
+            var on = _chkAllowPartialDelivery.Checked;
+            _lblFailureAddress.Enabled = on;
+            _txtFailureAddress.Enabled = on;
+        }
+
+        // The full disclaimer. Enabling partial delivery means this relay starts
+        // accepting responsibility for mail it may not fully deliver, so the
+        // consequences are spelled out rather than hinted at in a tooltip.
+        private void ShowPartialDeliveryInfo()
+        {
+            const string text =
+                "This setting decides what happens when a message has several recipients and " +
+                "the upstream server will not accept all of them.\r\n\r\n" +
+
+                "OFF (default)\r\n" +
+                "The entire message is rejected and the sending application is told it failed. " +
+                "Nobody receives it, but the sender always finds out.\r\n\r\n" +
+
+                "ON\r\n" +
+                "The message is delivered to the recipients the upstream server accepted. A failure " +
+                "notification listing the rejected recipients is then sent back to the address the " +
+                "message was sent from, and to the notification address below if you set one.\r\n\r\n" +
+
+                "Worth knowing before you turn this on:\r\n\r\n" +
+
+                "•  The sending application still receives a success response. It is not told " +
+                "that some recipients failed. That goes to the message's sender address instead.\r\n\r\n" +
+
+                "•  This relay does not queue mail. Each notification is attempted once. If it " +
+                "cannot be delivered it is written to the log and discarded.\r\n\r\n" +
+
+                "•  Devices such as copiers and scanners often send from addresses that cannot " +
+                "receive mail. Set a failure notification address so those failures still reach " +
+                "somebody, otherwise the only record will be the log.";
+
+            MessageBox.Show(text, "Allow partial delivery",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
         private void WireCredentialDirtyTracking()
         {
             txtUsername.TextChanged += (_, _) =>
@@ -412,6 +554,9 @@ namespace SmtpRelay.GUI
             txtPassword.Text = _cfg.Password;
 
             numListenPort.Value = _cfg.ListenPort;
+            _chkAllowPartialDelivery.Checked = _cfg.AllowPartialDelivery;
+            _txtFailureAddress.Text = _cfg.FailureNotificationAddress ?? string.Empty;
+            UpdatePartialDeliveryEnabled();
 
             ApplyRelayRestrictionSafely(_cfg.AllowAllIPs);
 
@@ -480,6 +625,8 @@ namespace SmtpRelay.GUI
                 _cfg.AllowedIPs = new System.Collections.Generic.List<string>();
             }
 
+            _cfg.AllowPartialDelivery = _chkAllowPartialDelivery.Checked;
+            _cfg.FailureNotificationAddress = _txtFailureAddress.Text.Trim();
             _cfg.EnableLogging = chkEnableLogging.Checked;
             _cfg.RetentionDays = (int)numRetentionDays.Value;
             _cfg.CheckForUpdatesAutomatically = _chkAutoUpdate.Checked;
@@ -595,6 +742,7 @@ namespace SmtpRelay.GUI
             _statusTimer.Dispose();
             _updateTimer.Stop();
             _updateTimer.Dispose();
+            _toolTip.Dispose();
             base.OnFormClosed(e);
         }
     }

@@ -1,0 +1,13 @@
+# .NET build outputs
+bin/
+obj/
+TestResults/
+
+# Visual Studio / IDE files
+.vs/
+*.user
+*.suo
+
+# Inno Setup build outputs
+installer/output/
+installer/Output/

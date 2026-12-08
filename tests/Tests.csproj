@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>false</UseWindowsForms>
+    <DefaultItemExcludes>$(DefaultItemExcludes);LogConcurrency\**;UpdateVersionTests\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit" Version="2.5.1" />

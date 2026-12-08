@@ -31,7 +31,9 @@ namespace LogConcurrency
         private const string SubjectSecret = "SUBJECT-MUST-NOT-APPEAR";
         private const string BodySecret    = "BODY-MUST-NOT-APPEAR";
 
-        private static readonly Regex Stamp = new(@"\[\d{2}:\d{2}:\d{2}\]", RegexOptions.Compiled);
+        // Lines carry a per-session id now: [HH:mm:ss #0007]
+        private static readonly Regex Stamp =
+            new(@"\[\d{2}:\d{2}:\d{2} #\d+\]", RegexOptions.Compiled);
 
         private static int Main()
         {

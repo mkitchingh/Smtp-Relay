@@ -69,6 +69,7 @@ namespace SmtpRelay
                     mode,
                     socketOptions);
 
+                RelaySmtpClient client;
                 if (_cfg.EnableLogging)
                 {
                     Directory.CreateDirectory(Config.SharedLogDir);
@@ -78,16 +79,49 @@ namespace SmtpRelay
                     // The protocol logger owns the file handle for the duration of the SMTP session.
                     var proto = new RedactingSmtpProtocolLogger(protoPath, append: true);
 
-                    using var client = new SmtpClient(proto) { Timeout = Config.OutboundSmtpTimeoutMilliseconds };
-                    await SendWithClientAsync(client, message, transaction, socketOptions, cancellationToken);
+                    client = new RelaySmtpClient(proto, _cfg.AllowPartialDelivery, _log)
+                    {
+                        Timeout = Config.OutboundSmtpTimeoutMilliseconds
+                    };
                 }
                 else
                 {
-                    using var client = new SmtpClient { Timeout = Config.OutboundSmtpTimeoutMilliseconds };
-                    await SendWithClientAsync(client, message, transaction, socketOptions, cancellationToken);
+                    client = new RelaySmtpClient(_cfg.AllowPartialDelivery, _log)
+                    {
+                        Timeout = Config.OutboundSmtpTimeoutMilliseconds
+                    };
                 }
 
-                _log.LogInformation("Relayed mail from {IP}", clientIp);
+                using (client)
+                {
+                    await SendWithClientAsync(client, message, transaction, socketOptions, cancellationToken);
+
+                    if (client.RejectedRecipients.Count > 0)
+                    {
+                        _log.LogWarning(
+                            "Relayed mail from {IP} with partial delivery: {Accepted} recipient(s) accepted, {Rejected} recipient(s) rejected",
+                            clientIp,
+                            client.AcceptedRecipientCount,
+                            client.RejectedRecipients.Count);
+
+                        // We accepted this message and delivered part of it, so we owe
+                        // the originator a notification about the rest (RFC 5321 6.1).
+                        // Sent before we answer the client so the notification is on its
+                        // way before the sender is told the message was accepted.
+                        // Never throws: a failed notification must not turn a message we
+                        // already delivered into a failure the sender would retry.
+                        await new DeliveryStatusNotifier(_cfg, _log).SendAsync(
+                            message,
+                            GetEnvelopeSender(transaction),
+                            client.RejectedRecipients,
+                            cancellationToken);
+                    }
+                    else
+                    {
+                        _log.LogInformation("Relayed mail from {IP}", clientIp);
+                    }
+                }
+
                 return SmtpResponse.Ok;
             }
             catch (Exception ex)
@@ -150,6 +184,16 @@ namespace SmtpRelay
             return false;
         }
 
+        // Envelope sender (reverse-path) for the transaction. EmptySender gives
+        // MAIL FROM:<>, which some senders legitimately use (Home Assistant
+        // notifications, and any notification message per RFC 5321 4.5.5).
+        private static MailboxAddress GetEnvelopeSender(IMessageTransaction transaction)
+        {
+            return string.IsNullOrWhiteSpace(transaction.From.User)
+                ? EmptySender
+                : new MailboxAddress(string.Empty, $"{transaction.From.User}@{transaction.From.Host}");
+        }
+
         private async Task SendWithClientAsync(
             SmtpClient client,
             MimeMessage message,
@@ -162,10 +206,7 @@ namespace SmtpRelay
             if (!string.IsNullOrWhiteSpace(_cfg.Username))
                 await client.AuthenticateAsync(_cfg.Username, _cfg.Password ?? string.Empty, cancellationToken);
 
-            // Use envelope sender — use EmptySender for MAIL FROM:<> (e.g. Home Assistant notifications)
-            var sender = string.IsNullOrWhiteSpace(transaction.From.User)
-                ? EmptySender
-                : new MailboxAddress(string.Empty, $"{transaction.From.User}@{transaction.From.Host}");
+            var sender = GetEnvelopeSender(transaction);
 
             var recipients = new List<MailboxAddress>();
             foreach (var recipient in transaction.To)
