@@ -18,17 +18,22 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Restore
+        run: dotnet restore SMTPRelay.sln
+
       - name: Build solution
         run: dotnet build SMTPRelay.sln -c Release --no-restore
 
       # ---- Unit tests ----------------------------------------------
-      # tests/Tests.csproj is in the solution, so it was already being compiled
-      # here and then never run. ConfigTests and MessageRelayStoreTests have
-      # therefore never gated anything. --no-build reuses the Release output
-      # above. This runs on every push and PR, and release.yml calls this
-      # workflow, so a failing test also blocks a release.
+      # SMTPRelay.sln listed its three projects but had an empty
+      # ProjectConfigurationPlatforms section, so no project was mapped to a
+      # solution configuration. "Build solution" above therefore compiled
+      # nothing, the publish steps below were doing all the real work, and
+      # a dotnet test against the solution found no test project and exited
+      # green. ConfigTests and MessageRelayStoreTests had never gated
+      # anything. The mappings are now in the .sln, so this really runs.
       - name: Run unit tests
-        run: dotnet test SMTPRelay.sln -c Release --no-build --verbosity normal
+        run: dotnet test tests/Tests.csproj -c Release --no-build --verbosity normal
 
       # ---- Service (self-contained single file, no trim) ------------
       - name: Publish Service

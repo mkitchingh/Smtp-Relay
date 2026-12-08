@@ -1,16 +1,28 @@
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmtpRelay", "src\SmtpRelay\SmtpRelay.csproj", "{b64ca5ec-50e3-45ce-9561-69a6a79808fa}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmtpRelay", "src\SmtpRelay\SmtpRelay.csproj", "{B64CA5EC-50E3-45CE-9561-69A6A79808FA}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmtpRelay.GUI", "src\SmtpRelay.GUI\SmtpRelay.GUI.csproj", "{5f0a0fca-e2d4-4f1d-95be-28fbda445dc1}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmtpRelay.GUI", "src\SmtpRelay.GUI\SmtpRelay.GUI.csproj", "{5F0A0FCA-E2D4-4F1D-95BE-28FBDA445DC1}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tests", "tests\Tests.csproj", "{5a043f59-1a67-4593-897b-4c9153a80de0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tests", "tests\Tests.csproj", "{5A043F59-1A67-4593-897B-4C9153A80DE0}"
 EndProject
 Global
     GlobalSection(SolutionConfigurationPlatforms) = preSolution
         Debug|Any CPU = Debug|Any CPU
         Release|Any CPU = Release|Any CPU
     EndGlobalSection
-    GlobalSection(ProjectConfigurationPlatforms) = postSolution
-    EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B64CA5EC-50E3-45CE-9561-69A6A79808FA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B64CA5EC-50E3-45CE-9561-69A6A79808FA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B64CA5EC-50E3-45CE-9561-69A6A79808FA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B64CA5EC-50E3-45CE-9561-69A6A79808FA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5F0A0FCA-E2D4-4F1D-95BE-28FBDA445DC1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5F0A0FCA-E2D4-4F1D-95BE-28FBDA445DC1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5F0A0FCA-E2D4-4F1D-95BE-28FBDA445DC1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5F0A0FCA-E2D4-4F1D-95BE-28FBDA445DC1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5A043F59-1A67-4593-897B-4C9153A80DE0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5A043F59-1A67-4593-897B-4C9153A80DE0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5A043F59-1A67-4593-897B-4C9153A80DE0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5A043F59-1A67-4593-897B-4C9153A80DE0}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
 EndGlobal
