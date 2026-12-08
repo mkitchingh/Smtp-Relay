@@ -6,6 +6,14 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
 
+    <!-- Must match SmtpRelay.csproj: that project is marked self-contained,
+         and a non self-contained executable cannot reference a self-contained
+         one (NETSDK1151). The publish step already passes these same values on
+         the command line, so the shipped GUI is unchanged; declaring them here
+         is what lets a plain "dotnet build" of the solution succeed. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+
     <!-- version string shown in GUI (Program.AppVersion) -->
     <AssemblyVersion>1.5.8.1</AssemblyVersion>
     <FileVersion>1.5.8.1</FileVersion>
