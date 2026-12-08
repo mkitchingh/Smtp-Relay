@@ -15,8 +15,8 @@
     <SelfContained>true</SelfContained>
 
     <!-- version string shown in GUI (Program.AppVersion) -->
-    <AssemblyVersion>1.5.8.2</AssemblyVersion>
-    <FileVersion>1.5.8.2</FileVersion>
+    <AssemblyVersion>1.5.9.0</AssemblyVersion>
+    <FileVersion>1.5.9.0</FileVersion>
 
     <!-- set icon for EXE / taskbar -->
     <ApplicationIcon>smtp.ico</ApplicationIcon>

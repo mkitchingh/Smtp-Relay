@@ -84,3 +84,34 @@ A config file without the key leaves it off, so existing installations and deplo
 - A message that arrives with a null reverse-path (`MAIL FROM:<>`) never gets a notification sent back to the sender, per RFC 1123 5.3.3. That is what stops two relays bouncing at each other indefinitely. The failure notification address, if set, is still told.
 
 If **all** recipients are rejected, the message fails exactly as it does with partial delivery off, and no notification is generated because nothing was delivered.
+
+### Logging
+
+Protocol logging writes the full SMTP conversation to
+`C:\Program Files\SMTP Relay\logs\smtp-YYYYMMDD.log`, and the service's own
+events to `app-YYYYMMDD.log`. Both are pruned on startup and daily at 02:00
+according to **Days Kept**.
+
+Credentials are never written. The `AUTH` argument and any continuation lines
+are replaced with `[REDACTED]`, leaving the mechanism visible because it is
+useful for diagnosis and is not a secret:
+
+```
+[16:12:04 #0007] C: AUTH PLAIN [REDACTED]
+[16:12:04 #0007] S: 235 2.7.0 Accepted
+```
+
+Message subjects and bodies are redacted too, so a protocol log can be
+attached to a bug report without leaking mail contents.
+
+> **Upgrading from 1.5.8 or earlier:** those versions wrote the `AUTH`
+> credential to the protocol log in full. If you have ever run with logging
+> enabled, treat your smart host password as disclosed: change it, and delete
+> the old `smtp-*.log` files.
+
+Each line carries the session it belongs to, so one conversation can be pulled
+out of a busy log even when many are running at once:
+
+```powershell
+Select-String -Path "C:\Program Files\SMTP Relay\logs\smtp-20261208.log" -Pattern '#0007'
+```
