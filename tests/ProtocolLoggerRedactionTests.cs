@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
+using System.Linq;
 using System.Text;
 using SmtpRelay;
 using Xunit;
@@ -118,6 +120,40 @@ namespace Tests
             Assert.DoesNotContain(secret, text);
             Assert.Contains("535 5.7.8", text);
             Assert.Contains("QUIT", text);
+        }
+
+        [Fact]
+        public void EachSessionGetsItsOwnTag_SoConcurrentLogsCanBeSeparated()
+        {
+            // Two loggers are two connections. Interleaved writes are expected;
+            // what matters is that each line says which conversation it is from.
+            using (var a = NewLogger())
+            using (var b = NewLogger())
+            {
+                Client(a, "EHLO session-a\r\n");
+                Client(b, "EHLO session-b\r\n");
+                Client(a, "MAIL FROM:<a@example.com>\r\n");
+                Client(b, "MAIL FROM:<b@example.com>\r\n");
+            }
+
+            var lines = Read().Split('\n')
+                              .Select(l => l.TrimEnd('\r'))
+                              .Where(l => l.Length > 0)
+                              .ToArray();
+
+            var tag = new Regex(@"^\[\d{2}:\d{2}:\d{2} #(\d+)\] ");
+            Assert.All(lines, l => Assert.Matches(tag, l));
+
+            var tagOf = lines.ToDictionary(l => l, l => tag.Match(l).Groups[1].Value);
+            var aTag = tagOf.First(kv => kv.Key.Contains("session-a")).Value;
+            var bTag = tagOf.First(kv => kv.Key.Contains("session-b")).Value;
+
+            Assert.NotEqual(aTag, bTag);
+
+            // The tag has to stay with the session across later lines, or it
+            // cannot be used to follow one conversation through the file.
+            Assert.Equal(aTag, tagOf.First(kv => kv.Key.Contains("a@example.com")).Value);
+            Assert.Equal(bTag, tagOf.First(kv => kv.Key.Contains("b@example.com")).Value);
         }
 
         [Fact]

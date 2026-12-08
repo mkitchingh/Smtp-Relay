@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 using MailKit;
 
 namespace SmtpRelay
@@ -58,6 +59,14 @@ namespace SmtpRelay
         private bool _inData;
         private bool _pastBlankLine;
         private bool _wroteBodyRedaction;
+
+        // Every connection gets its own logger, so an id assigned here tags
+        // one conversation. Without it concurrent sessions braid together in
+        // the file with nothing to tell them apart, which is what made the
+        // 40-session run unreadable even though no line was torn. Postfix
+        // solves the same problem with queue ids.
+        private static int _nextSessionId;
+        private readonly int _sessionId = Interlocked.Increment(ref _nextSessionId);
 
         // True from the AUTH command until the server answers with anything
         // other than a 334 continuation. Per session, like the DATA state:
@@ -233,7 +242,7 @@ namespace SmtpRelay
         private void WriteLine(string msg)
         {
             if (_disposed) return;
-            WriteShared(_filePath, _append, $"[{DateTime.Now:HH:mm:ss}] {msg}");
+            WriteShared(_filePath, _append, $"[{DateTime.Now:HH:mm:ss} #{_sessionId:D4}] {msg}");
         }
 
         // Serialises every write in the process. One lock, one line at a time,
