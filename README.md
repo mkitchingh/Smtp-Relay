@@ -59,16 +59,28 @@ A config file that does not contain the setting at all leaves it enabled, so exi
 
 ### Partial delivery (rejected recipients)
 
-By default (`"AllowPartialDelivery": true`), if an upstream SMTP server rejects one or more `RCPT TO` recipients on a multi-recipient message while accepting at least one other recipient, the relay logs each rejected recipient as a warning and continues delivering the message to the accepted recipients. If **all** recipients are rejected, the relay still fails the message and returns `451` (temporary failure) for upstream `4xx` rejections or `554` (permanent failure) for upstream `5xx` rejections.
+**Off by default.** If the upstream server rejects any `RCPT TO` recipient, the whole message is rejected and the sending application is told it failed on its own SMTP session: `451` for an upstream `4xx`, `554` for a `5xx`. Nobody receives the message, but the sender always finds out. This is how the relay has always behaved and it does not change when you upgrade.
 
-To enforce strict all-or-nothing delivery where any rejected recipient fails the entire message, uncheck **Allow partial delivery (skip rejected recipients)** in the Config GUI and click **Save**, or set it in `config.json`:
+Turning partial delivery on changes that trade-off. The message is delivered to the recipients the upstream server accepted, and a delivery status notification naming the rejected recipients is sent back to the address the message came from.
+
+Enable it by ticking **Allow partial delivery (skip rejected recipients)** in the Config GUI, or in `config.json`:
 
 ```json
 {
   "SmartHost": "smtp.example.com",
   "SmartHostPort": 25,
-  "AllowPartialDelivery": false
+  "AllowPartialDelivery": true,
+  "FailureNotificationAddress": "postmaster@example.com"
 }
 ```
 
-A config file that does not contain `AllowPartialDelivery` leaves it enabled (`true`), so existing installations and deployment templates work without changes.
+A config file without the key leaves it off, so existing installations and deployment templates are unaffected.
+
+**Read this before enabling it.** Once the relay delivers part of a message it has taken responsibility for the whole thing, and some of what the sender used to learn in-band now arrives by other means, or not at all:
+
+- The sending application receives a success response. It is **not** told that some recipients failed. That information goes to the message's envelope sender instead.
+- This relay does not queue mail. The notification is attempted once. If it cannot be delivered it is written to the log and discarded, which is what any MTA does with an undeliverable bounce.
+- Devices such as copiers and scanners often send from addresses that cannot receive mail. Set **Failure notifications to** so those failures still reach somebody. It receives its own copy of every notification, sent as a separate message so a dead sender address cannot stop it arriving. Leave it blank to notify only the sender, in which case the log is the only record.
+- A message that arrives with a null reverse-path (`MAIL FROM:<>`) never gets a notification sent back to the sender, per RFC 1123 5.3.3. That is what stops two relays bouncing at each other indefinitely. The failure notification address, if set, is still told.
+
+If **all** recipients are rejected, the message fails exactly as it does with partial delivery off, and no notification is generated because nothing was delivered.

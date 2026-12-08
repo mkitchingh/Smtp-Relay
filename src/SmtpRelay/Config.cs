@@ -52,10 +52,23 @@ namespace SmtpRelay
         public List<string> AllowedIPs { get; set; } = new List<string>();
 
         // When true, if the upstream server rejects one or more RCPT TO recipients
-        // but accepts at least one, log the rejected recipients as warnings and
-        // continue delivering the message to the accepted recipients. When false,
-        // any rejected recipient fails the entire message (all-or-nothing).
-        public bool AllowPartialDelivery { get; set; } = true;
+        // but accepts at least one, deliver to the accepted recipients and send a
+        // delivery status notification to the originator naming the rejected ones.
+        //
+        // Defaults to FALSE, which keeps the all-or-nothing behaviour this relay
+        // has always had: any rejected recipient fails the whole message and the
+        // sending application is told so on its own SMTP session. That is the
+        // safer default because it never takes responsibility for mail it cannot
+        // fully deliver. Turning this on is opting in to accepting custody, which
+        // is why it also turns on the notification.
+        public bool AllowPartialDelivery { get; set; } = false;
+
+        // Optional. When partial delivery is on, a copy of every failure
+        // notification is also sent here. Sent as a separate message from the
+        // one going to the originator, so a sender address that cannot receive
+        // mail (copiers and scanners usually cannot) does not stop the
+        // administrator being told. Ignored when AllowPartialDelivery is false.
+        public string FailureNotificationAddress { get; set; } = "";
 
         public bool EnableLogging { get; set; } = true;
         public int RetentionDays { get; set; } = 14;

@@ -361,14 +361,220 @@ namespace Tests
             }
         }
 
-        private static Config CreateTestConfig(int port, bool allowPartialDelivery) => new()
+        /* ───────── delivery status notifications ─────────
+           Partial delivery means accepting custody of a message we cannot fully
+           deliver. RFC 5321 6.1 says we then owe the originator a notification,
+           so these cover the cases where one must and must not be produced. */
+
+        [Fact]
+        public async Task SaveAsync_PartialDelivery_RejectedRecipient_SendsDsnToEnvelopeSender()
+        {
+            await using var upstream = new FakeUpstreamSmtpServer(
+                advertisePipelining: true,
+                rcpt => rcpt.Equals("bad@example.com", StringComparison.OrdinalIgnoreCase)
+                    ? (550, "5.4.1 Recipient address rejected: Access denied")
+                    : (250, "2.1.5 Recipient OK"));
+
+            var logger = new TestLogger();
+            var cfg = CreateTestConfig(upstream.Port, allowPartialDelivery: true);
+            var store = new MessageRelayStore(cfg, logger);
+
+            var response = await RelaySampleMessageAsync(
+                store,
+                "sender@example.com",
+                new[] { "good@example.com", "bad@example.com" });
+
+            Assert.Equal(SmtpReplyCode.Ok, response.ReplyCode);
+
+            // Session 0 relayed the mail; session 1 must be the notification.
+            Assert.Equal(2, upstream.Sessions.Count);
+            var dsn = upstream.Sessions[1];
+
+            // Null reverse-path, so an undeliverable notification cannot bounce.
+            Assert.Equal(string.Empty, dsn.MailFrom);
+            Assert.Equal(new[] { "sender@example.com" }, dsn.Recipients);
+
+            Assert.Contains("Undelivered Mail Returned to Sender", dsn.Body);
+            Assert.Contains("bad@example.com", dsn.Body);
+            Assert.Contains("delivery-status", dsn.Body);
+            Assert.Contains("5.4.1", dsn.Body);
+
+            // The recipient that worked must not be named as a failure.
+            Assert.DoesNotContain("Final-Recipient: rfc822; good@example.com", dsn.Body);
+        }
+
+        [Fact]
+        public async Task SaveAsync_PartialDelivery_NullEnvelopeSender_SendsNoDsn()
+        {
+            await using var upstream = new FakeUpstreamSmtpServer(
+                advertisePipelining: true,
+                rcpt => rcpt.Equals("bad@example.com", StringComparison.OrdinalIgnoreCase)
+                    ? (550, "5.1.1 User unknown")
+                    : (250, "2.1.5 Recipient OK"));
+
+            var logger = new TestLogger();
+            var cfg = CreateTestConfig(upstream.Port, allowPartialDelivery: true);
+            var store = new MessageRelayStore(cfg, logger);
+
+            // MAIL FROM:<>. RFC 1123 5.3.3 forbids notifying a null reverse-path,
+            // which is what stops two relays bouncing at each other forever.
+            var response = await RelaySampleMessageAsync(
+                store,
+                string.Empty,
+                new[] { "good@example.com", "bad@example.com" });
+
+            Assert.Equal(SmtpReplyCode.Ok, response.ReplyCode);
+            Assert.Single(upstream.Sessions);
+            Assert.Contains(logger.Entries, e =>
+                e.Level == LogLevel.Warning &&
+                e.Message.Contains("null reverse-path"));
+        }
+
+        [Fact]
+        public async Task SaveAsync_PartialDelivery_AllRecipientsAccepted_SendsNoDsn()
+        {
+            await using var upstream = new FakeUpstreamSmtpServer(
+                advertisePipelining: true,
+                _ => (250, "2.1.5 Recipient OK"));
+
+            var logger = new TestLogger();
+            var cfg = CreateTestConfig(upstream.Port, allowPartialDelivery: true);
+            var store = new MessageRelayStore(cfg, logger);
+
+            var response = await RelaySampleMessageAsync(
+                store,
+                "sender@example.com",
+                new[] { "good1@example.com", "good2@example.com" });
+
+            Assert.Equal(SmtpReplyCode.Ok, response.ReplyCode);
+            Assert.Single(upstream.Sessions);
+        }
+
+        [Fact]
+        public async Task SaveAsync_StrictMode_RejectedRecipient_SendsNoDsn()
+        {
+            await using var upstream = new FakeUpstreamSmtpServer(
+                advertisePipelining: true,
+                rcpt => rcpt.Equals("bad@example.com", StringComparison.OrdinalIgnoreCase)
+                    ? (550, "5.1.1 User unknown")
+                    : (250, "2.1.5 Recipient OK"));
+
+            var logger = new TestLogger();
+            var cfg = CreateTestConfig(upstream.Port, allowPartialDelivery: false);
+            var store = new MessageRelayStore(cfg, logger);
+
+            var response = await RelaySampleMessageAsync(
+                store,
+                "sender@example.com",
+                new[] { "good@example.com", "bad@example.com" });
+
+            // Nothing was delivered, so no custody was taken and nothing is owed.
+            // The sending application is told on its own session instead.
+            Assert.Equal(SmtpReplyCode.TransactionFailed, response.ReplyCode);
+            Assert.Single(upstream.Sessions);
+            Assert.False(upstream.DataReceived);
+        }
+
+        [Fact]
+        public async Task SaveAsync_PartialDelivery_DsnItselfUndeliverable_StillReports250AndLogs()
+        {
+            // The sender address is rejected too, which is the copier case: the
+            // device sends from somewhere that cannot receive mail. The
+            // notification has nowhere to go and must be dropped, without
+            // turning a message we already delivered into a failure.
+            await using var upstream = new FakeUpstreamSmtpServer(
+                advertisePipelining: true,
+                rcpt => rcpt.Equals("good@example.com", StringComparison.OrdinalIgnoreCase)
+                    ? (250, "2.1.5 Recipient OK")
+                    : (550, "5.1.1 User unknown"));
+
+            var logger = new TestLogger();
+            var cfg = CreateTestConfig(upstream.Port, allowPartialDelivery: true);
+            var store = new MessageRelayStore(cfg, logger);
+
+            var response = await RelaySampleMessageAsync(
+                store,
+                "copier@nowhere.invalid",
+                new[] { "good@example.com", "bad@example.com" });
+
+            Assert.Equal(SmtpReplyCode.Ok, response.ReplyCode);
+
+            // It was attempted, and the failure is the only remaining record.
+            Assert.Equal(2, upstream.Sessions.Count);
+            Assert.Contains(logger.Entries, e =>
+                e.Level == LogLevel.Error &&
+                e.Message.Contains("Could not deliver the status notification") &&
+                e.Message.Contains("bad@example.com"));
+        }
+
+        [Fact]
+        public async Task SaveAsync_PartialDelivery_FailureAddressConfigured_NotifiesSenderAndAdmin()
+        {
+            await using var upstream = new FakeUpstreamSmtpServer(
+                advertisePipelining: true,
+                rcpt => rcpt.Equals("bad@example.com", StringComparison.OrdinalIgnoreCase)
+                    ? (550, "5.1.1 User unknown")
+                    : (250, "2.1.5 Recipient OK"));
+
+            var logger = new TestLogger();
+            var cfg = CreateTestConfig(upstream.Port, allowPartialDelivery: true,
+                                       failureNotificationAddress: "admin@example.com");
+            var store = new MessageRelayStore(cfg, logger);
+
+            var response = await RelaySampleMessageAsync(
+                store,
+                "sender@example.com",
+                new[] { "good@example.com", "bad@example.com" });
+
+            Assert.Equal(SmtpReplyCode.Ok, response.ReplyCode);
+            Assert.Equal(2, upstream.Sessions.Count);
+
+            // Two separate transactions on the notification connection, so one
+            // failing cannot take the other down with it.
+            Assert.Contains("sender@example.com", upstream.Sessions[1].Recipients);
+            Assert.Contains("admin@example.com", upstream.Sessions[1].Recipients);
+        }
+
+        [Fact]
+        public async Task SaveAsync_PartialDelivery_NullSenderWithFailureAddress_StillNotifiesAdmin()
+        {
+            // The copier case. The message has no usable return address, so the
+            // originator cannot be told and RFC 1123 5.3.3 says not to try. The
+            // administrator's copy is the only way anyone finds out.
+            await using var upstream = new FakeUpstreamSmtpServer(
+                advertisePipelining: true,
+                rcpt => rcpt.Equals("bad@example.com", StringComparison.OrdinalIgnoreCase)
+                    ? (550, "5.1.1 User unknown")
+                    : (250, "2.1.5 Recipient OK"));
+
+            var logger = new TestLogger();
+            var cfg = CreateTestConfig(upstream.Port, allowPartialDelivery: true,
+                                       failureNotificationAddress: "admin@example.com");
+            var store = new MessageRelayStore(cfg, logger);
+
+            var response = await RelaySampleMessageAsync(
+                store,
+                string.Empty,
+                new[] { "good@example.com", "bad@example.com" });
+
+            Assert.Equal(SmtpReplyCode.Ok, response.ReplyCode);
+            Assert.Equal(2, upstream.Sessions.Count);
+            Assert.Equal(new[] { "admin@example.com" }, upstream.Sessions[1].Recipients);
+            Assert.Contains("bad@example.com", upstream.Sessions[1].Body);
+        }
+
+        private static Config CreateTestConfig(
+            int port,
+            bool allowPartialDelivery,
+            string failureNotificationAddress = "") => new()
         {
             SmartHost = IPAddress.Loopback.ToString(),
             SmartHostPort = port,
             OutboundSecurity = OutboundSecurityMode.None,
             AllowAllIPs = true,
             EnableLogging = false,
-            AllowPartialDelivery = allowPartialDelivery
+            AllowPartialDelivery = allowPartialDelivery,
+            FailureNotificationAddress = failureNotificationAddress
         };
 
         private static async Task<SmtpResponse> RelaySampleMessageAsync(
@@ -464,6 +670,18 @@ namespace Tests
             public bool ResetReceived { get; private set; }
             public string ReceivedBody { get; private set; } = string.Empty;
 
+            // Every SMTP conversation this server handled, in order. Session 0 is
+            // the relayed message; session 1, when present, is the DSN.
+            public List<SmtpSession> Sessions { get; } = new();
+            private int _sessionIndex;
+
+            internal sealed class SmtpSession
+            {
+                public string MailFrom { get; set; } = string.Empty;
+                public List<string> Recipients { get; } = new();
+                public string Body { get; set; } = string.Empty;
+            }
+
             public FakeUpstreamSmtpServer(
                 bool advertisePipelining,
                 Func<string, (int Code, string Message)> rcptHandler,
@@ -480,93 +698,19 @@ namespace Tests
                 _acceptTask = Task.Run(() => RunAsync(_cts.Token));
             }
 
+            // Accepts connections one after another rather than just one.
+            // With AllowPartialDelivery on, a partial failure makes the relay open
+            // a SECOND connection to send the delivery status notification, and a
+            // single-shot listener would leave that one hanging until it timed out.
             private async Task RunAsync(CancellationToken ct)
             {
                 try
                 {
-                    using var tcpClient = await _listener.AcceptTcpClientAsync(ct);
-                    using var stream = tcpClient.GetStream();
-                    using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
-                    using var writer = new StreamWriter(stream, Encoding.ASCII, leaveOpen: true)
-                    {
-                        NewLine = "\r\n",
-                        AutoFlush = true
-                    };
-
-                    await writer.WriteLineAsync("220 fake-upstream.test ESMTP");
-
                     while (!ct.IsCancellationRequested)
                     {
-                        var line = await reader.ReadLineAsync(ct);
-                        if (line == null) break;
-
-                        if (line.StartsWith("EHLO", StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (_advertisePipelining)
-                            {
-                                await writer.WriteLineAsync("250-fake-upstream.test");
-                                await writer.WriteLineAsync("250-PIPELINING");
-                                await writer.WriteLineAsync("250 8BITMIME");
-                            }
-                            else
-                            {
-                                await writer.WriteLineAsync("250-fake-upstream.test");
-                                await writer.WriteLineAsync("250 8BITMIME");
-                            }
-                        }
-                        else if (line.StartsWith("HELO", StringComparison.OrdinalIgnoreCase))
-                        {
-                            await writer.WriteLineAsync("250 fake-upstream.test");
-                        }
-                        else if (line.StartsWith("MAIL FROM:", StringComparison.OrdinalIgnoreCase))
-                        {
-                            await writer.WriteLineAsync("250 2.1.0 Sender OK");
-                        }
-                        else if (line.StartsWith("RCPT TO:", StringComparison.OrdinalIgnoreCase))
-                        {
-                            var rcpt = ExtractAddress(line);
-                            var (code, message) = _rcptHandler(rcpt);
-                            if (code >= 200 && code < 300)
-                                AcceptedRecipients.Add(rcpt);
-                            else
-                                RejectedRecipients.Add(rcpt);
-
-                            await writer.WriteLineAsync($"{code} {message}");
-
-                            if (code == 421 && _closeAfter421)
-                                break;
-                        }
-                        else if (line.Equals("DATA", StringComparison.OrdinalIgnoreCase))
-                        {
-                            DataReceived = true;
-                            await writer.WriteLineAsync("354 Start mail input; end with <CRLF>.<CRLF>");
-
-                            var sb = new StringBuilder();
-                            while (true)
-                            {
-                                var dataLine = await reader.ReadLineAsync(ct);
-                                if (dataLine == null || dataLine == ".")
-                                    break;
-                                sb.AppendLine(dataLine);
-                            }
-
-                            ReceivedBody = sb.ToString();
-                            await writer.WriteLineAsync("250 2.0.0 OK");
-                        }
-                        else if (line.Equals("RSET", StringComparison.OrdinalIgnoreCase))
-                        {
-                            ResetReceived = true;
-                            await writer.WriteLineAsync("250 2.0.0 Reset");
-                        }
-                        else if (line.Equals("QUIT", StringComparison.OrdinalIgnoreCase))
-                        {
-                            await writer.WriteLineAsync("221 2.0.0 Bye");
-                            break;
-                        }
-                        else
-                        {
-                            await writer.WriteLineAsync("500 Command not recognized");
-                        }
+                        using var tcpClient = await _listener.AcceptTcpClientAsync(ct);
+                        await HandleConnectionAsync(tcpClient, ct);
+                        _sessionIndex++;
                     }
                 }
                 catch (OperationCanceledException)
@@ -577,6 +721,111 @@ namespace Tests
                 }
                 catch (IOException)
                 {
+                }
+                catch (SocketException)
+                {
+                }
+            }
+
+            private async Task HandleConnectionAsync(TcpClient tcpClient, CancellationToken ct)
+            {
+                // Session 0 is the relay itself. Any later session is the DSN.
+                // The aggregate properties below describe session 0 only, so the
+                // tests written before notifications existed keep meaning what
+                // they meant.
+                var isRelaySession = _sessionIndex == 0;
+                var session = new SmtpSession();
+                Sessions.Add(session);
+
+                using var stream = tcpClient.GetStream();
+                using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+                using var writer = new StreamWriter(stream, Encoding.ASCII, leaveOpen: true)
+                {
+                    NewLine = "\r\n",
+                    AutoFlush = true
+                };
+
+                await writer.WriteLineAsync("220 fake-upstream.test ESMTP");
+
+                while (!ct.IsCancellationRequested)
+                {
+                    var line = await reader.ReadLineAsync(ct);
+                    if (line == null) break;
+
+                    if (line.StartsWith("EHLO", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (_advertisePipelining)
+                        {
+                            await writer.WriteLineAsync("250-fake-upstream.test");
+                            await writer.WriteLineAsync("250-PIPELINING");
+                            await writer.WriteLineAsync("250 8BITMIME");
+                        }
+                        else
+                        {
+                            await writer.WriteLineAsync("250-fake-upstream.test");
+                            await writer.WriteLineAsync("250 8BITMIME");
+                        }
+                    }
+                    else if (line.StartsWith("HELO", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await writer.WriteLineAsync("250 fake-upstream.test");
+                    }
+                    else if (line.StartsWith("MAIL FROM:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        session.MailFrom = ExtractAddress(line);
+                        await writer.WriteLineAsync("250 2.1.0 Sender OK");
+                    }
+                    else if (line.StartsWith("RCPT TO:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var rcpt = ExtractAddress(line);
+                        session.Recipients.Add(rcpt);
+
+                        var (code, message) = _rcptHandler(rcpt);
+                        if (isRelaySession)
+                        {
+                            if (code >= 200 && code < 300)
+                                AcceptedRecipients.Add(rcpt);
+                            else
+                                RejectedRecipients.Add(rcpt);
+                        }
+
+                        await writer.WriteLineAsync($"{code} {message}");
+
+                        if (code == 421 && _closeAfter421)
+                            break;
+                    }
+                    else if (line.Equals("DATA", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (isRelaySession) DataReceived = true;
+                        await writer.WriteLineAsync("354 Start mail input; end with <CRLF>.<CRLF>");
+
+                        var sb = new StringBuilder();
+                        while (true)
+                        {
+                            var dataLine = await reader.ReadLineAsync(ct);
+                            if (dataLine == null || dataLine == ".")
+                                break;
+                            sb.AppendLine(dataLine);
+                        }
+
+                        session.Body = sb.ToString();
+                        if (isRelaySession) ReceivedBody = session.Body;
+                        await writer.WriteLineAsync("250 2.0.0 OK");
+                    }
+                    else if (line.Equals("RSET", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (isRelaySession) ResetReceived = true;
+                        await writer.WriteLineAsync("250 2.0.0 Reset");
+                    }
+                    else if (line.Equals("QUIT", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await writer.WriteLineAsync("221 2.0.0 Bye");
+                        break;
+                    }
+                    else
+                    {
+                        await writer.WriteLineAsync("500 Command not recognized");
+                    }
                 }
             }
 

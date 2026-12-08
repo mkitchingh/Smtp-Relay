@@ -6,12 +6,15 @@ namespace Tests
 {
     public class ConfigTests
     {
+        // Default is OFF. Partial delivery means accepting custody of mail we
+        // may not fully deliver, so it has to be opted into rather than arriving
+        // with an upgrade.
         [Fact]
-        public void AllowPartialDelivery_DefaultsToTrue()
+        public void AllowPartialDelivery_DefaultsToFalse()
         {
             var cfg = new Config();
 
-            Assert.True(cfg.AllowPartialDelivery);
+            Assert.False(cfg.AllowPartialDelivery);
         }
 
         [Fact]
@@ -23,7 +26,7 @@ namespace Tests
                 cfg.Save();
                 var loaded = Config.Load();
                 Assert.Equal("smtp.test", loaded.SmartHost);
-                Assert.True(loaded.AllowPartialDelivery);
+                Assert.False(loaded.AllowPartialDelivery);
             });
         }
 
@@ -47,8 +50,10 @@ namespace Tests
             });
         }
 
+        // An existing install upgrading to this version has no such key in its
+        // config.json, and must keep behaving exactly as it did before.
         [Fact]
-        public void Load_DefaultsAllowPartialDeliveryToTrue_WhenMissingFromLegacyJson()
+        public void Load_DefaultsAllowPartialDeliveryToFalse_WhenMissingFromLegacyJson()
         {
             WithPreservedConfigFile(() =>
             {
@@ -65,20 +70,20 @@ namespace Tests
                 var loaded = Config.Load();
 
                 Assert.Equal("legacy.smtp.test", loaded.SmartHost);
-                Assert.True(loaded.AllowPartialDelivery);
+                Assert.False(loaded.AllowPartialDelivery);
             });
         }
 
         [Fact]
-        public void Load_ReadsExplicitAllowPartialDeliveryFalse_FromJson()
+        public void Load_ReadsExplicitAllowPartialDeliveryTrue_FromJson()
         {
             WithPreservedConfigFile(() =>
             {
                 var json = """
                     {
-                      "SmartHost": "strict.smtp.test",
+                      "SmartHost": "partial.smtp.test",
                       "SmartHostPort": 25,
-                      "AllowPartialDelivery": false
+                      "AllowPartialDelivery": true
                     }
                     """;
 
@@ -86,8 +91,8 @@ namespace Tests
 
                 var loaded = Config.Load();
 
-                Assert.Equal("strict.smtp.test", loaded.SmartHost);
-                Assert.False(loaded.AllowPartialDelivery);
+                Assert.Equal("partial.smtp.test", loaded.SmartHost);
+                Assert.True(loaded.AllowPartialDelivery);
             });
         }
 

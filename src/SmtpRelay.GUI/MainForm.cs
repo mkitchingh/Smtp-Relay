@@ -44,7 +44,11 @@ namespace SmtpRelay.GUI
         private RadioButton _rbSecSmtps = null!;
 
         // Runtime Partial Delivery UI (no Designer edits)
+        private readonly GroupBox _grpPartialDelivery = new();
         private readonly CheckBox _chkAllowPartialDelivery = new();
+        private readonly Button _btnPartialDeliveryInfo = new();
+        private readonly Label _lblFailureAddress = new();
+        private readonly TextBox _txtFailureAddress = new();
         private readonly ToolTip _toolTip = new();
 
         private bool _loading;
@@ -320,21 +324,104 @@ namespace SmtpRelay.GUI
         }
 
         /* ───────── Partial Delivery UI (runtime, no Designer edits) ───────── */
+        /* ───────── Partial Delivery group (runtime, no Designer edits) ─────────
+           Grouped together because enabling partial delivery changes what this
+           relay takes responsibility for, and the notification address only has
+           meaning once it is on. The address field greys out while it is off. */
         private void BuildPartialDeliveryUi()
         {
+            _grpPartialDelivery.Text = "Partial Delivery";
+            _grpPartialDelivery.Location = new Point(numListenPort.Right + 20, numListenPort.Top - 24);
+            _grpPartialDelivery.Size = new Size(566, 88);
+            _grpPartialDelivery.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+
             _chkAllowPartialDelivery.AutoSize = true;
             _chkAllowPartialDelivery.Text = "Allow partial delivery (skip rejected recipients)";
             _chkAllowPartialDelivery.UseVisualStyleBackColor = true;
-            _chkAllowPartialDelivery.Location = new Point(numListenPort.Right + 20, numListenPort.Top + 3);
-            _chkAllowPartialDelivery.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            _chkAllowPartialDelivery.Location = new Point(12, 22);
+            _chkAllowPartialDelivery.CheckedChanged += (_, _) => UpdatePartialDeliveryEnabled();
 
             _toolTip.SetToolTip(
                 _chkAllowPartialDelivery,
-                "When enabled, if the upstream server rejects one or more recipients, " +
-                "the message is still delivered to accepted recipients and rejected addresses are logged as warnings. " +
-                "When disabled, any rejected recipient fails the entire message.");
+                "Off (default): if the upstream server rejects any recipient, the whole message is " +
+                "rejected and the sending application is told it failed.\r\n\r\n" +
+                "On: the message is delivered to the accepted recipients and a failure notification " +
+                "naming the rejected ones is sent to the sender.\r\n\r\n" +
+                "Click the ? before turning this on.");
 
-            Controls.Add(_chkAllowPartialDelivery);
+            _grpPartialDelivery.Controls.Add(_chkAllowPartialDelivery);
+
+            _btnPartialDeliveryInfo.Text = "?";
+            _btnPartialDeliveryInfo.Size = new Size(26, 26);
+            _btnPartialDeliveryInfo.Location = new Point(_chkAllowPartialDelivery.Right + 10, 19);
+            _btnPartialDeliveryInfo.UseVisualStyleBackColor = true;
+            _btnPartialDeliveryInfo.Click += (_, _) => ShowPartialDeliveryInfo();
+            _toolTip.SetToolTip(_btnPartialDeliveryInfo, "What partial delivery does");
+            _grpPartialDelivery.Controls.Add(_btnPartialDeliveryInfo);
+
+            _lblFailureAddress.AutoSize = true;
+            _lblFailureAddress.Text = "Failure notifications to:";
+            _lblFailureAddress.Location = new Point(12, 56);
+            _grpPartialDelivery.Controls.Add(_lblFailureAddress);
+
+            _txtFailureAddress.Location = new Point(166, 52);
+            _txtFailureAddress.Width = 384;
+            _toolTip.SetToolTip(
+                _txtFailureAddress,
+                "Optional. A copy of every failure notification is also sent here.\r\n" +
+                "Useful because devices such as copiers often send from addresses that " +
+                "cannot receive mail, so the sender's own copy goes nowhere.\r\n" +
+                "Leave blank to notify only the sender.");
+            _grpPartialDelivery.Controls.Add(_txtFailureAddress);
+
+            Controls.Add(_grpPartialDelivery);
+
+            UpdatePartialDeliveryEnabled();
+        }
+
+        // The notification address is meaningless while partial delivery is off,
+        // so it greys out rather than sitting there looking configurable.
+        private void UpdatePartialDeliveryEnabled()
+        {
+            var on = _chkAllowPartialDelivery.Checked;
+            _lblFailureAddress.Enabled = on;
+            _txtFailureAddress.Enabled = on;
+        }
+
+        // The full disclaimer. Enabling partial delivery means this relay starts
+        // accepting responsibility for mail it may not fully deliver, so the
+        // consequences are spelled out rather than hinted at in a tooltip.
+        private void ShowPartialDeliveryInfo()
+        {
+            const string text =
+                "OFF (default)\r\n" +
+                "If the upstream server rejects any recipient, the entire message is rejected and " +
+                "the sending application is told it failed. Nobody receives it, but the sender " +
+                "always finds out.\r\n\r\n" +
+
+                "ON\r\n" +
+                "The message is delivered to the recipients the upstream server accepted. A failure " +
+                "notification listing the rejected recipients is then sent back to the address the " +
+                "message was sent from, and to the notification address below if you set one.\r\n\r\n" +
+
+                "Worth knowing before you turn this on:\r\n\r\n" +
+
+                "•  The sending application still receives a success response. It is not told " +
+                "that some recipients failed. That goes to the message's sender address instead.\r\n\r\n" +
+
+                "•  This relay does not queue mail. Each notification is attempted once. If it " +
+                "cannot be delivered it is written to the log and discarded.\r\n\r\n" +
+
+                "•  Devices such as copiers and scanners often send from addresses that cannot " +
+                "receive mail. Set a failure notification address so those failures still reach " +
+                "somebody, otherwise the only record will be the log.\r\n\r\n" +
+
+                "•  A message that arrives with no return address never generates a " +
+                "notification to the sender, which is what stops two relays bouncing at each " +
+                "other indefinitely.";
+
+            MessageBox.Show(text, "Allow partial delivery",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void WireCredentialDirtyTracking()
@@ -436,6 +523,8 @@ namespace SmtpRelay.GUI
 
             numListenPort.Value = _cfg.ListenPort;
             _chkAllowPartialDelivery.Checked = _cfg.AllowPartialDelivery;
+            _txtFailureAddress.Text = _cfg.FailureNotificationAddress ?? string.Empty;
+            UpdatePartialDeliveryEnabled();
 
             ApplyRelayRestrictionSafely(_cfg.AllowAllIPs);
 
@@ -505,6 +594,7 @@ namespace SmtpRelay.GUI
             }
 
             _cfg.AllowPartialDelivery = _chkAllowPartialDelivery.Checked;
+            _cfg.FailureNotificationAddress = _txtFailureAddress.Text.Trim();
             _cfg.EnableLogging = chkEnableLogging.Checked;
             _cfg.RetentionDays = (int)numRetentionDays.Value;
             _cfg.CheckForUpdatesAutomatically = _chkAutoUpdate.Checked;
