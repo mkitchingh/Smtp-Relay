@@ -347,7 +347,7 @@ namespace SmtpRelay.GUI
             _chkAllowPartialDelivery.AutoSize = true;
             _chkAllowPartialDelivery.Text = "Allow partial delivery (skip rejected recipients)";
             _chkAllowPartialDelivery.UseVisualStyleBackColor = true;
-            _chkAllowPartialDelivery.Location = new Point(12, 12);
+            _chkAllowPartialDelivery.Margin = new Padding(0, 4, 10, 0);
             _chkAllowPartialDelivery.CheckedChanged += (_, _) => UpdatePartialDeliveryEnabled();
 
             _toolTip.SetToolTip(
@@ -358,15 +358,34 @@ namespace SmtpRelay.GUI
                 "naming the rejected ones is sent to the sender.\r\n\r\n" +
                 "Click the ? before turning this on.");
 
-            _grpPartialDelivery.Controls.Add(_chkAllowPartialDelivery);
-
             _btnPartialDeliveryInfo.Text = "?";
+            _btnPartialDeliveryInfo.AutoSize = false;
             _btnPartialDeliveryInfo.Size = new Size(26, 26);
-            _btnPartialDeliveryInfo.Location = new Point(_chkAllowPartialDelivery.Right + 10, 9);
+            _btnPartialDeliveryInfo.Margin = new Padding(0);
             _btnPartialDeliveryInfo.UseVisualStyleBackColor = true;
             _btnPartialDeliveryInfo.Click += (_, _) => ShowPartialDeliveryInfo();
             _toolTip.SetToolTip(_btnPartialDeliveryInfo, "What partial delivery does");
-            _grpPartialDelivery.Controls.Add(_btnPartialDeliveryInfo);
+
+            // The checkbox and its ? sit in a flow panel rather than at hand
+            // computed points. Reading _chkAllowPartialDelivery.Right to place
+            // the button does not work: the checkbox is AutoSize and has not
+            // measured itself yet at this point, so the button landed outside
+            // the group box and was clipped to a sliver by its top border.
+            // This is the same arrangement as the Outbound Security row above,
+            // which lets the panel do the measuring.
+            var partialRow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                WrapContents = false,
+                FlowDirection = FlowDirection.LeftToRight,
+                Location = new Point(12, 12),
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+
+            partialRow.Controls.Add(_chkAllowPartialDelivery);
+            partialRow.Controls.Add(_btnPartialDeliveryInfo);
+            _grpPartialDelivery.Controls.Add(partialRow);
 
             _lblFailureAddress.AutoSize = true;
             _lblFailureAddress.Text = "Failure notifications to:";
