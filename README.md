@@ -104,11 +104,6 @@ useful for diagnosis and is not a secret:
 Message subjects and bodies are redacted too, so a protocol log can be
 attached to a bug report without leaking mail contents.
 
-> **Upgrading from 1.5.8 or earlier:** those versions wrote the `AUTH`
-> credential to the protocol log in full. If you have ever run with logging
-> enabled, treat your smart host password as disclosed: change it, and delete
-> the old `smtp-*.log` files.
-
 Each line carries the session it belongs to, so one conversation can be pulled
 out of a busy log even when many are running at once:
 
