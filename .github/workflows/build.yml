@@ -21,6 +21,15 @@ jobs:
       - name: Build solution
         run: dotnet build SMTPRelay.sln -c Release --no-restore
 
+      # ---- Unit tests ----------------------------------------------
+      # tests/Tests.csproj is in the solution, so it was already being compiled
+      # here and then never run. ConfigTests and MessageRelayStoreTests have
+      # therefore never gated anything. --no-build reuses the Release output
+      # above. This runs on every push and PR, and release.yml calls this
+      # workflow, so a failing test also blocks a release.
+      - name: Run unit tests
+        run: dotnet test SMTPRelay.sln -c Release --no-build --verbosity normal
+
       # ---- Service (self-contained single file, no trim) ------------
       - name: Publish Service
         run: >
