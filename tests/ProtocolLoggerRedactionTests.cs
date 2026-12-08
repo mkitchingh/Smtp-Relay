@@ -15,7 +15,19 @@ namespace Tests
         private readonly string _path =
             Path.Combine(Path.GetTempPath(), $"smtp-redact-{Guid.NewGuid():N}.log");
 
-        private static byte[] Bytes(string s) => Encoding.ASCII.GetBytes(s);
+        // Counts are taken from the buffer, never hand computed: a wrong
+        // count silently truncates the line and the test then proves nothing.
+        private static void Client(RedactingSmtpProtocolLogger log, string s)
+        {
+            var b = Encoding.ASCII.GetBytes(s);
+            log.LogClient(b, 0, b.Length);
+        }
+
+        private static void Server(RedactingSmtpProtocolLogger log, string s)
+        {
+            var b = Encoding.ASCII.GetBytes(s);
+            log.LogServer(b, 0, b.Length);
+        }
 
         private string Read()
         {
@@ -39,8 +51,8 @@ namespace Tests
 
             using (var log = NewLogger())
             {
-                log.LogClient(Bytes($"AUTH PLAIN {secret}\r\n"), 0, 18 + secret.Length);
-                log.LogServer(Bytes("235 2.7.0 Accepted\r\n"), 0, 20);
+                Client(log, $"AUTH PLAIN {secret}\r\n");
+                Server(log, "235 2.7.0 Accepted\r\n");
             }
 
             var text = Read();
@@ -58,12 +70,12 @@ namespace Tests
 
             using (var log = NewLogger())
             {
-                log.LogClient(Bytes("AUTH LOGIN\r\n"), 0, 12);
-                log.LogServer(Bytes("334 VXNlcm5hbWU6\r\n"), 0, 18);
-                log.LogClient(Bytes($"{user}\r\n"), 0, user.Length + 2);
-                log.LogServer(Bytes("334 UGFzc3dvcmQ6\r\n"), 0, 18);
-                log.LogClient(Bytes($"{pass}\r\n"), 0, pass.Length + 2);
-                log.LogServer(Bytes("235 2.7.0 Accepted\r\n"), 0, 20);
+                Client(log, "AUTH LOGIN\r\n");
+                Server(log, "334 VXNlcm5hbWU6\r\n");
+                Client(log, $"{user}\r\n");
+                Server(log, "334 UGFzc3dvcmQ6\r\n");
+                Client(log, $"{pass}\r\n");
+                Server(log, "235 2.7.0 Accepted\r\n");
             }
 
             var text = Read();
@@ -79,10 +91,10 @@ namespace Tests
             // becomes useless for diagnosing anything after the login.
             using (var log = NewLogger())
             {
-                log.LogClient(Bytes("AUTH PLAIN AAAA\r\n"), 0, 17);
-                log.LogServer(Bytes("235 2.7.0 Accepted\r\n"), 0, 20);
-                log.LogClient(Bytes("MAIL FROM:<sender@example.com>\r\n"), 0, 31);
-                log.LogClient(Bytes("RCPT TO:<rcpt@example.com>\r\n"), 0, 27);
+                Client(log, "AUTH PLAIN AAAA\r\n");
+                Server(log, "235 2.7.0 Accepted\r\n");
+                Client(log, "MAIL FROM:<sender@example.com>\r\n");
+                Client(log, "RCPT TO:<rcpt@example.com>\r\n");
             }
 
             var text = Read();
@@ -97,9 +109,9 @@ namespace Tests
 
             using (var log = NewLogger())
             {
-                log.LogClient(Bytes($"AUTH PLAIN {secret}\r\n"), 0, 13 + secret.Length);
-                log.LogServer(Bytes("535 5.7.8 Username and Password not accepted\r\n"), 0, 46);
-                log.LogClient(Bytes("QUIT\r\n"), 0, 6);
+                Client(log, $"AUTH PLAIN {secret}\r\n");
+                Server(log, "535 5.7.8 Username and Password not accepted\r\n");
+                Client(log, "QUIT\r\n");
             }
 
             var text = Read();
@@ -113,12 +125,12 @@ namespace Tests
         {
             using (var log = NewLogger())
             {
-                log.LogClient(Bytes("DATA\r\n"), 0, 6);
-                log.LogServer(Bytes("354 Go ahead\r\n"), 0, 14);
-                log.LogClient(Bytes("Subject: quarterly numbers\r\n"), 0, 28);
-                log.LogClient(Bytes("\r\n"), 0, 2);
-                log.LogClient(Bytes("the confidential body\r\n"), 0, 23);
-                log.LogClient(Bytes(".\r\n"), 0, 3);
+                Client(log, "DATA\r\n");
+                Server(log, "354 Go ahead\r\n");
+                Client(log, "Subject: quarterly numbers\r\n");
+                Client(log, "\r\n");
+                Client(log, "the confidential body\r\n");
+                Client(log, ".\r\n");
             }
 
             var text = Read();
