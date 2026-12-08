@@ -56,3 +56,19 @@ The update check is a setting in `config.json`, so a deployment template can shi
 ```
 
 A config file that does not contain the setting at all leaves it enabled, so existing deployment templates keep working unchanged.
+
+### Partial delivery (rejected recipients)
+
+By default (`"AllowPartialDelivery": true`), if an upstream SMTP server rejects one or more `RCPT TO` recipients on a multi-recipient message while accepting at least one other recipient, the relay logs each rejected recipient as a warning and continues delivering the message to the accepted recipients. If **all** recipients are rejected, the relay still fails the message and returns `451` (temporary failure) for upstream `4xx` rejections or `554` (permanent failure) for upstream `5xx` rejections.
+
+To enforce strict all-or-nothing delivery where any rejected recipient fails the entire message, uncheck **Allow partial delivery (skip rejected recipients)** in the Config GUI and click **Save**, or set it in `config.json`:
+
+```json
+{
+  "SmartHost": "smtp.example.com",
+  "SmartHostPort": 25,
+  "AllowPartialDelivery": false
+}
+```
+
+A config file that does not contain `AllowPartialDelivery` leaves it enabled (`true`), so existing installations and deployment templates work without changes.

@@ -43,6 +43,10 @@ namespace SmtpRelay.GUI
         private RadioButton _rbSecStartTls = null!;
         private RadioButton _rbSecSmtps = null!;
 
+        // Runtime Partial Delivery UI (no Designer edits)
+        private readonly CheckBox _chkAllowPartialDelivery = new();
+        private readonly ToolTip _toolTip = new();
+
         private bool _loading;
         private bool _credentialsDirty;
 
@@ -55,6 +59,7 @@ namespace SmtpRelay.GUI
             InitializeComponent();
 
             BuildOutboundSecurityUi();
+            BuildPartialDeliveryUi();
             WireCredentialDirtyTracking();
             BuildFooter();
 
@@ -314,6 +319,24 @@ namespace SmtpRelay.GUI
             Controls.Add(_flpOutboundSecurity);
         }
 
+        /* ───────── Partial Delivery UI (runtime, no Designer edits) ───────── */
+        private void BuildPartialDeliveryUi()
+        {
+            _chkAllowPartialDelivery.AutoSize = true;
+            _chkAllowPartialDelivery.Text = "Allow partial delivery (skip rejected recipients)";
+            _chkAllowPartialDelivery.UseVisualStyleBackColor = true;
+            _chkAllowPartialDelivery.Location = new Point(numListenPort.Right + 20, numListenPort.Top + 3);
+            _chkAllowPartialDelivery.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+
+            _toolTip.SetToolTip(
+                _chkAllowPartialDelivery,
+                "When enabled, if the upstream server rejects one or more recipients, " +
+                "the message is still delivered to accepted recipients and rejected addresses are logged as warnings. " +
+                "When disabled, any rejected recipient fails the entire message.");
+
+            Controls.Add(_chkAllowPartialDelivery);
+        }
+
         private void WireCredentialDirtyTracking()
         {
             txtUsername.TextChanged += (_, _) =>
@@ -412,6 +435,7 @@ namespace SmtpRelay.GUI
             txtPassword.Text = _cfg.Password;
 
             numListenPort.Value = _cfg.ListenPort;
+            _chkAllowPartialDelivery.Checked = _cfg.AllowPartialDelivery;
 
             ApplyRelayRestrictionSafely(_cfg.AllowAllIPs);
 
@@ -480,6 +504,7 @@ namespace SmtpRelay.GUI
                 _cfg.AllowedIPs = new System.Collections.Generic.List<string>();
             }
 
+            _cfg.AllowPartialDelivery = _chkAllowPartialDelivery.Checked;
             _cfg.EnableLogging = chkEnableLogging.Checked;
             _cfg.RetentionDays = (int)numRetentionDays.Value;
             _cfg.CheckForUpdatesAutomatically = _chkAutoUpdate.Checked;
@@ -595,6 +620,7 @@ namespace SmtpRelay.GUI
             _statusTimer.Dispose();
             _updateTimer.Stop();
             _updateTimer.Dispose();
+            _toolTip.Dispose();
             base.OnFormClosed(e);
         }
     }

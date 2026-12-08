@@ -51,6 +51,12 @@ namespace SmtpRelay
         public bool AllowAllIPs { get; set; } = true;
         public List<string> AllowedIPs { get; set; } = new List<string>();
 
+        // When true, if the upstream server rejects one or more RCPT TO recipients
+        // but accepts at least one, log the rejected recipients as warnings and
+        // continue delivering the message to the accepted recipients. When false,
+        // any rejected recipient fails the entire message (all-or-nothing).
+        public bool AllowPartialDelivery { get; set; } = true;
+
         public bool EnableLogging { get; set; } = true;
         public int RetentionDays { get; set; } = 14;
 

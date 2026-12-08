@@ -69,6 +69,7 @@ namespace SmtpRelay
                     mode,
                     socketOptions);
 
+                RelaySmtpClient client;
                 if (_cfg.EnableLogging)
                 {
                     Directory.CreateDirectory(Config.SharedLogDir);
@@ -78,16 +79,37 @@ namespace SmtpRelay
                     // The protocol logger owns the file handle for the duration of the SMTP session.
                     var proto = new RedactingSmtpProtocolLogger(protoPath, append: true);
 
-                    using var client = new SmtpClient(proto) { Timeout = Config.OutboundSmtpTimeoutMilliseconds };
-                    await SendWithClientAsync(client, message, transaction, socketOptions, cancellationToken);
+                    client = new RelaySmtpClient(proto, _cfg.AllowPartialDelivery, _log)
+                    {
+                        Timeout = Config.OutboundSmtpTimeoutMilliseconds
+                    };
                 }
                 else
                 {
-                    using var client = new SmtpClient { Timeout = Config.OutboundSmtpTimeoutMilliseconds };
-                    await SendWithClientAsync(client, message, transaction, socketOptions, cancellationToken);
+                    client = new RelaySmtpClient(_cfg.AllowPartialDelivery, _log)
+                    {
+                        Timeout = Config.OutboundSmtpTimeoutMilliseconds
+                    };
                 }
 
-                _log.LogInformation("Relayed mail from {IP}", clientIp);
+                using (client)
+                {
+                    await SendWithClientAsync(client, message, transaction, socketOptions, cancellationToken);
+
+                    if (client.RejectedRecipients.Count > 0)
+                    {
+                        _log.LogWarning(
+                            "Relayed mail from {IP} with partial delivery: {Accepted} recipient(s) accepted, {Rejected} recipient(s) rejected",
+                            clientIp,
+                            client.AcceptedRecipientCount,
+                            client.RejectedRecipients.Count);
+                    }
+                    else
+                    {
+                        _log.LogInformation("Relayed mail from {IP}", clientIp);
+                    }
+                }
+
                 return SmtpResponse.Ok;
             }
             catch (Exception ex)
