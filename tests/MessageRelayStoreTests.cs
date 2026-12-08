@@ -503,7 +503,7 @@ namespace Tests
             Assert.Equal(2, upstream.Sessions.Count);
             Assert.Contains(logger.Entries, e =>
                 e.Level == LogLevel.Error &&
-                e.Message.Contains("Could not deliver the status notification") &&
+                e.Message.Contains("Could not deliver the failure notification") &&
                 e.Message.Contains("bad@example.com"));
         }
 
@@ -645,7 +645,11 @@ namespace Tests
         {
             public FakeMessageTransaction(string from, IEnumerable<string> to)
             {
-                From = new Mailbox(from);
+                // MAIL FROM:<> arrives from SmtpServer as Mailbox.Empty, not as a
+                // Mailbox built from an empty string: that constructor looks for the
+                // '@' and throws on the -1. Matching it here is what makes the
+                // null reverse path tests exercise the real shape.
+                From = string.IsNullOrWhiteSpace(from) ? Mailbox.Empty : new Mailbox(from);
                 To = to.Select(address => (IMailbox)new Mailbox(address)).ToList();
             }
 
