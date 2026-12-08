@@ -44,6 +44,7 @@ namespace SmtpRelay.GUI
         private RadioButton _rbSecSmtps = null!;
 
         // Runtime Partial Delivery UI (no Designer edits)
+        private readonly Label _lblPartialDelivery = new();
         private readonly GroupBox _grpPartialDelivery = new();
         private readonly CheckBox _chkAllowPartialDelivery = new();
         private readonly Button _btnPartialDeliveryInfo = new();
@@ -323,22 +324,30 @@ namespace SmtpRelay.GUI
             Controls.Add(_flpOutboundSecurity);
         }
 
-        /* ───────── Partial Delivery UI (runtime, no Designer edits) ───────── */
-        /* ───────── Partial Delivery group (runtime, no Designer edits) ─────────
-           Grouped together because enabling partial delivery changes what this
-           relay takes responsibility for, and the notification address only has
-           meaning once it is on. The address field greys out while it is off. */
+        /* ───────── Partial Delivery row (runtime, no Designer edits) ─────────
+           Laid out as one more row in the existing two-column grid: the caption
+           sits in the label column at x 30 alongside Listening Port, Relay
+           Restrictions and Logging, and the controls sit in the field column at
+           x 180 with the same 650px width as the IP list and the password box.
+           The group box is kept for the border around the two related controls,
+           but its caption is empty: the row is already named on the left, and a
+           captioned box would read as a section rather than a row. */
         private void BuildPartialDeliveryUi()
         {
-            _grpPartialDelivery.Text = "Partial Delivery";
-            _grpPartialDelivery.Location = new Point(numListenPort.Right + 20, numListenPort.Top - 24);
-            _grpPartialDelivery.Size = new Size(566, 88);
-            _grpPartialDelivery.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            _lblPartialDelivery.AutoSize = true;
+            _lblPartialDelivery.Text = "Partial Delivery:";
+            _lblPartialDelivery.Location = new Point(30, 474);
+            Controls.Add(_lblPartialDelivery);
+
+            _grpPartialDelivery.Text = string.Empty;
+            _grpPartialDelivery.Location = new Point(180, 460);
+            _grpPartialDelivery.Size = new Size(650, 85);
+            _grpPartialDelivery.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 
             _chkAllowPartialDelivery.AutoSize = true;
             _chkAllowPartialDelivery.Text = "Allow partial delivery (skip rejected recipients)";
             _chkAllowPartialDelivery.UseVisualStyleBackColor = true;
-            _chkAllowPartialDelivery.Location = new Point(12, 22);
+            _chkAllowPartialDelivery.Location = new Point(12, 12);
             _chkAllowPartialDelivery.CheckedChanged += (_, _) => UpdatePartialDeliveryEnabled();
 
             _toolTip.SetToolTip(
@@ -353,7 +362,7 @@ namespace SmtpRelay.GUI
 
             _btnPartialDeliveryInfo.Text = "?";
             _btnPartialDeliveryInfo.Size = new Size(26, 26);
-            _btnPartialDeliveryInfo.Location = new Point(_chkAllowPartialDelivery.Right + 10, 19);
+            _btnPartialDeliveryInfo.Location = new Point(_chkAllowPartialDelivery.Right + 10, 9);
             _btnPartialDeliveryInfo.UseVisualStyleBackColor = true;
             _btnPartialDeliveryInfo.Click += (_, _) => ShowPartialDeliveryInfo();
             _toolTip.SetToolTip(_btnPartialDeliveryInfo, "What partial delivery does");
@@ -361,11 +370,12 @@ namespace SmtpRelay.GUI
 
             _lblFailureAddress.AutoSize = true;
             _lblFailureAddress.Text = "Failure notifications to:";
-            _lblFailureAddress.Location = new Point(12, 56);
+            _lblFailureAddress.Location = new Point(12, 50);
             _grpPartialDelivery.Controls.Add(_lblFailureAddress);
 
-            _txtFailureAddress.Location = new Point(166, 52);
-            _txtFailureAddress.Width = 384;
+            _txtFailureAddress.Location = new Point(166, 46);
+            _txtFailureAddress.Width = 470;
+            _txtFailureAddress.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             _toolTip.SetToolTip(
                 _txtFailureAddress,
                 "Optional. A copy of every failure notification is also sent here.\r\n" +
@@ -394,10 +404,12 @@ namespace SmtpRelay.GUI
         private void ShowPartialDeliveryInfo()
         {
             const string text =
+                "This setting decides what happens when a message has several recipients and " +
+                "the upstream server will not accept all of them.\r\n\r\n" +
+
                 "OFF (default)\r\n" +
-                "If the upstream server rejects any recipient, the entire message is rejected and " +
-                "the sending application is told it failed. Nobody receives it, but the sender " +
-                "always finds out.\r\n\r\n" +
+                "The entire message is rejected and the sending application is told it failed. " +
+                "Nobody receives it, but the sender always finds out.\r\n\r\n" +
 
                 "ON\r\n" +
                 "The message is delivered to the recipients the upstream server accepted. A failure " +
@@ -414,11 +426,7 @@ namespace SmtpRelay.GUI
 
                 "•  Devices such as copiers and scanners often send from addresses that cannot " +
                 "receive mail. Set a failure notification address so those failures still reach " +
-                "somebody, otherwise the only record will be the log.\r\n\r\n" +
-
-                "•  A message that arrives with no return address never generates a " +
-                "notification to the sender, which is what stops two relays bouncing at each " +
-                "other indefinitely.";
+                "somebody, otherwise the only record will be the log.";
 
             MessageBox.Show(text, "Allow partial delivery",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);

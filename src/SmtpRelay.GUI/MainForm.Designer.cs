@@ -85,8 +85,8 @@ namespace SmtpRelay.GUI
 
             // MainForm
             this.AutoScaleMode           = AutoScaleMode.Font;
-            this.ClientSize              = new Size(900, 755);
-            this.MinimumSize             = new Size(900, 755);
+            this.ClientSize              = new Size(900, 855);
+            this.MinimumSize             = new Size(900, 855);
             this.FormBorderStyle         = FormBorderStyle.Sizable;
             this.StartPosition           = FormStartPosition.CenterScreen;
             this.Text                    = "SMTP Relay Configuration";
@@ -188,77 +188,77 @@ namespace SmtpRelay.GUI
             this.labelIpExample.Location    = new Point(180, 425);
             this.labelIpExample.Text        = "e.g. 127.0.0.1, 10.0.0.0/24, ::1";
 
-            // lblLogging  (shifted down 55px: was 420, now 475)
+            // lblLogging  (shifted down 55px for Listening Port, then 100px for Partial Delivery: was 420, now 575)
             this.lblLogging.AutoSize        = true;
-            this.lblLogging.Location        = new Point(30, 475);
+            this.lblLogging.Location        = new Point(30, 575);
             this.lblLogging.Text            = "Logging:";
 
-            // chkEnableLogging  (shifted down 55px: was 418, now 473)
+            // chkEnableLogging  (shifted down 55px for Listening Port, then 100px for Partial Delivery: was 418, now 573)
             this.chkEnableLogging.AutoSize  = true;
-            this.chkEnableLogging.Location  = new Point(180, 473);
+            this.chkEnableLogging.Location  = new Point(180, 573);
             this.chkEnableLogging.Text      = "Enable";
             this.chkEnableLogging.CheckedChanged += chkEnableLogging_CheckedChanged;
 
-            // labelDaysKept  (shifted down 55px: was 420, now 475)
+            // labelDaysKept  (shifted down 55px for Listening Port, then 100px for Partial Delivery: was 420, now 575)
             this.labelDaysKept.AutoSize     = true;
-            this.labelDaysKept.Location     = new Point(300, 475);
+            this.labelDaysKept.Location     = new Point(300, 575);
             this.labelDaysKept.Text         = "Days Kept:";
 
-            // numRetentionDays  (shifted down 55px: was 417, now 472)
-            this.numRetentionDays.Location   = new Point(400, 472);
+            // numRetentionDays  (shifted down 55px for Listening Port, then 100px for Partial Delivery: was 417, now 572)
+            this.numRetentionDays.Location   = new Point(400, 572);
             this.numRetentionDays.Maximum    = 365;
             this.numRetentionDays.Minimum    = 1;
             this.numRetentionDays.Value      = 30;
             this.numRetentionDays.Size       = new Size(80, 28);
 
-            // btnViewLogs  (shifted down 55px: was 415, now 470)
-            this.btnViewLogs.Location       = new Point(500, 470);
+            // btnViewLogs  (shifted down 55px for Listening Port, then 100px for Partial Delivery: was 415, now 570)
+            this.btnViewLogs.Location       = new Point(500, 570);
             this.btnViewLogs.Size           = new Size(120, 32);
             this.btnViewLogs.Text           = "View Logs";
             this.btnViewLogs.Click          += btnViewLogs_Click;
 
-            // btnSave  (shifted down 55px: was 480, now 535)
-            this.btnSave.Location           = new Point(180, 535);
+            // btnSave  (shifted down 55px for Listening Port, then 100px for Partial Delivery: was 480, now 635)
+            this.btnSave.Location           = new Point(180, 635);
             this.btnSave.Size               = new Size(120, 40);
             this.btnSave.Text               = "Save";
             this.btnSave.Click              += btnSave_Click;
 
-            // btnClose  (shifted down 55px: was 480, now 535)
-            this.btnClose.Location          = new Point(320, 535);
+            // btnClose  (shifted down 55px for Listening Port, then 100px for Partial Delivery: was 480, now 635)
+            this.btnClose.Location          = new Point(320, 635);
             this.btnClose.Size              = new Size(120, 40);
             this.btnClose.Text              = "Close";
             this.btnClose.Click             += btnClose_Click;
 
-            // labelWillContinue1  (shifted down 55px: was 530, now 585)
+            // labelWillContinue1  (shifted down 55px for Listening Port, then 100px for Partial Delivery: was 530, now 685)
             this.labelWillContinue1.AutoSize   = true;
-            this.labelWillContinue1.Location    = new Point(320, 585);
+            this.labelWillContinue1.Location    = new Point(320, 685);
             this.labelWillContinue1.Text        = "Service will";
 
-            // labelWillContinue2  (shifted down 55px: was 550, now 605)
+            // labelWillContinue2  (shifted down 55px for Listening Port, then 100px for Partial Delivery: was 550, now 705)
             this.labelWillContinue2.AutoSize   = true;
-            this.labelWillContinue2.Location    = new Point(320, 605);
+            this.labelWillContinue2.Location    = new Point(320, 705);
             this.labelWillContinue2.Text        = "continue to run";
 
-            // labelServiceStatusCaption  (shifted down 55px: was 600, now 655)
+            // labelServiceStatusCaption  (shifted down 55px for Listening Port, then 100px for Partial Delivery: was 600, now 755)
             this.labelServiceStatusCaption.AutoSize = true;
             this.labelServiceStatusCaption.Font      = new Font("Segoe UI", 10F, FontStyle.Bold, GraphicsUnit.Point);
-            this.labelServiceStatusCaption.Location  = new Point(30, 655);
+            this.labelServiceStatusCaption.Location  = new Point(30, 755);
             this.labelServiceStatusCaption.Text      = "Service Status:";
 
-            // labelServiceStatus  (shifted down 55px: was 600, now 655)
+            // labelServiceStatus  (shifted down 55px for Listening Port, then 100px for Partial Delivery: was 600, now 755)
             this.labelServiceStatus.AutoSize    = true;
             this.labelServiceStatus.Font        = new Font("Segoe UI", 10F, FontStyle.Bold, GraphicsUnit.Point);
-            this.labelServiceStatus.Location    = new Point(180, 655);
+            this.labelServiceStatus.Location    = new Point(180, 755);
             this.labelServiceStatus.Text        = "Unknown";
 
-            // lblVersion  (shifted down 55px: was 600, now 655)
+            // lblVersion  (shifted down 55px for Listening Port, then 100px for Partial Delivery: was 600, now 755)
             this.lblVersion.AutoSize           = true;
-            this.lblVersion.Location           = new Point(650, 655);
+            this.lblVersion.Location           = new Point(650, 755);
             this.lblVersion.Text               = $"Version: {Program.AppVersion}";
 
-            // linkRepo  (shifted down 55px: was 630, now 685)
+            // linkRepo  (shifted down 55px for Listening Port, then 100px for Partial Delivery: was 630, now 785)
             this.linkRepo.AutoSize             = true;
-            this.linkRepo.Location             = new Point(650, 685);
+            this.linkRepo.Location             = new Point(650, 785);
             this.linkRepo.Text                 = "https://github.com/mkitchingh/Smtp-Relay";
             this.linkRepo.LinkClicked          += linkRepo_LinkClicked;
 
