@@ -16,7 +16,7 @@ Current release: [https://github.com/mkitchingh/Smtp-Relay/releases/latest/downl
 
 **You may see Windows Defender or Unknown Publisher messages when you install. I'd prefer not to pay the code signing certificate cost, but I will if it causes a problem for people.**
 
-<img width="909" height="794" alt="SMTP Relay Configuration GUI showing the update check options" src="docs/smtp-relay-config.png" />
+<img width="906" height="893" alt="SMTP Relay Configuration GUI showing the Partial Delivery options" src="docs/smtp-relay-config.png" />
 
 ## Silent / Unattended Installation
 
