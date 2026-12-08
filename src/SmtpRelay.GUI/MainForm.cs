@@ -376,9 +376,14 @@ namespace SmtpRelay.GUI
             var partialRow = new FlowLayoutPanel
             {
                 AutoSize = true,
+                // Without this the panel keeps FlowLayoutPanel's default
+                // 200x100, because GrowOnly never shrinks below the starting
+                // size. It then covers the rest of the group box and hides the
+                // address row behind it.
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 WrapContents = false,
                 FlowDirection = FlowDirection.LeftToRight,
-                Location = new Point(12, 12),
+                Location = new Point(12, 10),
                 Margin = new Padding(0),
                 Padding = new Padding(0)
             };
@@ -389,10 +394,10 @@ namespace SmtpRelay.GUI
 
             _lblFailureAddress.AutoSize = true;
             _lblFailureAddress.Text = "Failure notifications to:";
-            _lblFailureAddress.Location = new Point(12, 50);
+            _lblFailureAddress.Location = new Point(12, 52);
             _grpPartialDelivery.Controls.Add(_lblFailureAddress);
 
-            _txtFailureAddress.Location = new Point(166, 46);
+            _txtFailureAddress.Location = new Point(166, 48);
             _txtFailureAddress.Width = 470;
             _txtFailureAddress.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             _toolTip.SetToolTip(
