@@ -26,7 +26,7 @@ namespace SmtpRelay
         // One writer for the whole process, shared by every session.
         //
         // Each instance used to open its own FileStream on the same dated file
-        // and guard it with a per-instance lock, which serialised nothing between
+        // and guard it with a per-instance lock, which serialized nothing between
         // concurrent sessions. FileMode.Append fixes the write position when the
         // handle is opened, so two sessions relaying at once wrote over each
         // other: lines came out torn and some were lost entirely (issue #37).
@@ -35,7 +35,7 @@ namespace SmtpRelay
         // per-instance on purpose. It is what decides whether a line is written
         // verbatim or replaced with [REDACTED BODY], so sharing it across
         // sessions would leak message bodies into the log.
-        // Writes are serialised process-wide and the file is opened, appended to
+        // Writes are serialized process-wide and the file is opened, appended to
         // and closed for each line. Holding one handle open for the life of the
         // service would be fewer syscalls, but it would also mean the retention
         // purge could no longer delete the file it is holding, and it would add
@@ -245,7 +245,7 @@ namespace SmtpRelay
             WriteShared(_filePath, _append, $"[{DateTime.Now:HH:mm:ss} #{_sessionId:D4}] {msg}");
         }
 
-        // Serialises every write in the process. One lock, one line at a time,
+        // Serializes every write in the process. One lock, one line at a time,
         // so no two sessions can ever be mid-write on the same file.
         private static void WriteShared(string path, bool append, string line)
         {
